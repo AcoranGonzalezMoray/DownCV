@@ -66,6 +66,7 @@ export default function MarkdownEditor({
   highlightRange = null,
   onScrollRatio = null,
   onCursorOffset = null,
+  documentVersion = 0,
 }) {
   const fileInputRef = React.useRef(null);
   const textareaRef = React.useRef(null);
@@ -250,6 +251,17 @@ export default function MarkdownEditor({
   const goToPrevMatch = useCallback(() => {
     goToMatch(currentMatchIndex - 1);
   }, [goToMatch, currentMatchIndex]);
+
+  useEffect(() => {
+    pendingSelection.current = null;
+    pendingScroll.current = null;
+    caretRef.current = null;
+    setCopied(false);
+    setShowSaveModal(false);
+    setConfirmDeleteId(null);
+    setLibraryOpen(false);
+    closeSearch();
+  }, [documentVersion, closeSearch]);
 
   useEffect(() => {
     if (!searchOpen) {

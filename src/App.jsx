@@ -85,11 +85,23 @@ const TEMPLATE_LABEL_KEYS = {
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
-  const [lang, setLang] = useState(() => localStorage.getItem('downcv_lang') || 'en');
+  const [lang, setLangState] = useState(() => {
+    try {
+      return localStorage.getItem('downcv_lang') === 'es' ? 'es' : 'en';
+    } catch (_e) {
+      return 'en';
+    }
+  });
+  const setLang = useCallback((next) => {
+    setLangState(next === 'es' ? 'es' : 'en');
+  }, []);
   const t = translations[lang] || translations.en;
 
   useEffect(() => {
-    localStorage.setItem('downcv_lang', lang);
+    try {
+      localStorage.setItem('downcv_lang', lang);
+    } catch (_e) {}
+    document.documentElement.lang = lang;
   }, [lang]);
 
   const [firstDocument] = useState(() => defaultSample(lang));
@@ -101,10 +113,14 @@ export default function App() {
   const [savedDrafts, setSavedDrafts] = useLocalStorage('drafts', []);
   const [currentDraftId, setCurrentDraftId] = useState(null);
   const [currentDraftName, setCurrentDraftName] = useState('');
+  const [variants, setVariants] = useLocalStorage('cv_variants', []);
+  const [activeVariantId, setActiveVariantId] = useState(null);
+  const [documentVersion, setDocumentVersion] = useState(0);
   const [viewMode, setViewMode] = useState('split');
   const [activeSidebar, setActiveSidebar] = useState('styles');
   const [searchOpen, setSearchOpen] = useState(false);
   const [pendingPrint, setPendingPrint] = useState(false);
+  const printRestoreRef = useRef(null);
   const [importOpen, setImportOpen] = useState(false);
   const [letterOpen, setLetterOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -144,21 +160,25 @@ export default function App() {
   const [styles, setStyles] = useState(DEFAULT_STYLES);
   const resetStyles = () => setStyles(DEFAULT_STYLES);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('downcv_drafts', JSON.stringify(savedDrafts));
-    } catch (_e) {}
-  }, [savedDrafts]);
+  const loadDocument = useCallback(
+    (content, { draftId = null, variantId = null, name = '', saved = true } = {}) => {
+      const text = String(content ?? '');
+      setMarkdown(text);
+      setLastSavedMarkdown(saved ? text : '');
+      setCurrentDraftId(draftId);
+      setCurrentDraftName(name || '');
+      setActiveVariantId(variantId);
+      setSearchOpen(false);
+      setFileNotice(null);
+      setDocumentVersion((value) => value + 1);
+    },
+    [setMarkdown],
+  );
 
   const isUnsaved = markdown !== lastSavedMarkdown;
 
   const localFile = useLocalFile({
-    onRead: (text) => {
-      setMarkdown(text);
-      setLastSavedMarkdown(text);
-      setCurrentDraftId(null);
-      setCurrentDraftName('');
-    },
+    onRead: (text) => loadDocument(text, { saved: true }),
     onError: () => setFileNotice(t.localFileError),
   });
   const [fileNotice, setFileNotice] = useState(null);
@@ -216,19 +236,17 @@ export default function App() {
       const id = value.replace('draft:', '');
       const found = savedDrafts.find((d) => d.id === id);
       if (found) {
-        setMarkdown(found.markdown);
-        setLastSavedMarkdown(found.markdown);
-        setCurrentDraftId(found.id);
-        setCurrentDraftName(found.name);
+        loadDocument(found.markdown, {
+          draftId: found.id,
+          name: found.name,
+          saved: true,
+        });
       }
     } else if (value.startsWith('sample:')) {
       const id = value.replace('sample:', '');
       const found = sampleCVs.find((s) => s.id === id);
       if (found) {
-        setMarkdown(found.markdown);
-        setLastSavedMarkdown(found.markdown);
-        setCurrentDraftId(null);
-        setCurrentDraftName(found.name);
+        loadDocument(found.markdown, { name: found.name, saved: true });
       }
     }
   };
@@ -256,7 +274,12 @@ export default function App() {
   );
 
   function printNow() {
-    setViewMode('preview');
+    setViewMode((previous) => {
+      if (printRestoreRef.current === null) {
+        printRestoreRef.current = previous;
+      }
+      return 'preview';
+    });
     setPendingPrint(true);
   }
 
@@ -337,10 +360,48 @@ export default function App() {
 
   useEffect(() => {
     if (!pendingPrint) {
-      return;
+      return undefined;
     }
-    setPendingPrint(false);
-    window.print();
+    let cancelled = false;
+    let timer = null;
+    let frame = 0;
+    const finish = () => {
+      if (cancelled) {
+        return;
+      }
+      cancelled = true;
+      setPendingPrint(false);
+      window.print();
+      const restore = printRestoreRef.current;
+      printRestoreRef.current = null;
+      if (restore && restore !== 'preview') {
+        setViewMode(restore);
+      }
+    };
+    const waitLayout = async () => {
+      try {
+        await document.fonts?.ready;
+      } catch (_e) {}
+      if (cancelled) {
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(finish);
+      });
+      timer = setTimeout(() => {
+        if (!cancelled) {
+          finish();
+        }
+      }, 300);
+    };
+    waitLayout();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
   }, [pendingPrint, viewMode]);
 
   useKeyboardShortcuts({
@@ -445,9 +506,6 @@ export default function App() {
     [sync.preview, markdown],
   );
 
-  const [variants, setVariants] = useLocalStorage('cv_variants', []);
-  const [activeVariantId, setActiveVariantId] = useState(null);
-
   const openVariant = useCallback(
     (id, content) => {
       const found = variants.find((variant) => variant.id === id);
@@ -455,13 +513,13 @@ export default function App() {
       if (text === undefined) {
         return;
       }
-      setMarkdown(text);
-      setLastSavedMarkdown(text);
-      setActiveVariantId(id);
-      setCurrentDraftId(null);
-      setCurrentDraftName(found?.name || '');
+      loadDocument(text, {
+        variantId: id,
+        name: found?.name || '',
+        saved: true,
+      });
     },
-    [variants, setMarkdown],
+    [variants, loadDocument],
   );
 
   const saveVariant = useCallback(
@@ -977,6 +1035,7 @@ export default function App() {
                 syncRequest={editorSyncRequest}
                 onCursorOffset={reportCursor}
                 highlightRange={pickedRange}
+                documentVersion={documentVersion}
               />
             </div>
           )}
@@ -1010,6 +1069,7 @@ export default function App() {
                 aiEnabled={aiSettings.enabled}
                 aiSettings={aiSettings}
                 onPageCount={readPreviewPageCount}
+                documentVersion={documentVersion}
               />
             </div>
           )}
@@ -1077,7 +1137,7 @@ export default function App() {
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onImport={setMarkdown}
+        onImport={(text) => loadDocument(text, { saved: false })}
         t={t}
         lang={lang}
         isUnsaved={isUnsaved}

@@ -160,6 +160,7 @@ export default function CVPreview({
   aiEnabled = false,
   aiSettings = {},
   onPageCount = null,
+  documentVersion = 0,
 }) {
   const pagesRef = useRef(null);
   const pageRefs = useRef([]);
@@ -448,11 +449,18 @@ export default function CVPreview({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         let index = 0;
-        pageRefs.current.forEach((sheet, position) => {
-          if (sheet && scrollTopForSheet(sheet, container) <= container.scrollTop + 1) {
-            index = position;
-          }
-        });
+        const atBottom =
+          container.scrollHeight - container.clientHeight > 1 &&
+          container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
+        if (atBottom) {
+          index = Math.max(0, pageRefs.current.length - 1);
+        } else {
+          pageRefs.current.forEach((sheet, position) => {
+            if (sheet && scrollTopForSheet(sheet, container) <= container.scrollTop + 1) {
+              index = position;
+            }
+          });
+        }
         setActivePage((current) => (current === index ? current : index));
         if (onScrollRatio) {
           onScrollRatio(
@@ -793,12 +801,27 @@ export default function CVPreview({
   const [aiPopover, setAiPopover] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
+  const aiAbortRef = useRef(null);
+  const aiRequestRef = useRef(0);
 
   const closeAiRewrite = useCallback(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    aiRequestRef.current += 1;
     setAiPopover(null);
     setAiLoading(false);
     setAiError(null);
   }, []);
+
+  useEffect(() => () => aiAbortRef.current?.abort(), []);
+
+  useEffect(() => {
+    setSelection(null);
+    setLinkDraft(null);
+    restoreRef.current = null;
+    nativeSelectionKept.current = null;
+    closeAiRewrite();
+  }, [documentVersion, closeAiRewrite]);
 
   const openAiRewrite = useCallback(() => {
     const current = selection;
@@ -819,6 +842,9 @@ export default function CVPreview({
       viewportHeight: window.innerHeight,
     });
     const { suggestions } = enhanceBulletPoint(current.text, lang);
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    aiRequestRef.current += 1;
     setAiError(null);
     setAiLoading(false);
     setAiPopover({
@@ -826,35 +852,51 @@ export default function CVPreview({
       left,
       original: current.text.trim(),
       options: suggestions,
+      sourceMarkdown: markdownRef.current,
+      range: { start: current.start, end: current.end },
     });
   }, [lang, selection]);
 
   const pickAiOption = useCallback(
     (text) => {
-      if (!selection) {
+      const target = aiPopover;
+      if (!target?.range || aiPopover.sourceMarkdown !== markdownRef.current) {
         closeAiRewrite();
         return;
       }
-      runFormatRef.current(replaceRange(markdownRef.current, selection, text));
+      const result = replaceRange(markdownRef.current, target.range, text);
+      if (!result) {
+        closeAiRewrite();
+        return;
+      }
+      runFormatRef.current(result);
       closeAiRewrite();
     },
-    [closeAiRewrite, selection],
+    [aiPopover, closeAiRewrite],
   );
 
   const generateAiOption = useCallback(async () => {
-    const current = selection;
-    if (!current?.text?.trim()) {
+    const target = aiPopover;
+    if (!target?.range || !target.original?.trim()) {
       return;
     }
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    const requestId = (aiRequestRef.current += 1);
     setAiLoading(true);
     setAiError(null);
     try {
       const output = await callAIEndpoint({
-        prompt: `Rewrite the following resume fragment keeping the exact same meaning, with stronger action verbs and quantified impact. Return ONLY the rewritten fragment, no quotes, no explanation:\n\n"${current.text}"`,
+        prompt: `Rewrite the following resume fragment keeping the exact same meaning, with stronger action verbs and quantified impact. Return ONLY the rewritten fragment, no quotes, no explanation:\n\n"${target.original}"`,
         endpoint: aiSettings.endpoint,
         apiKey: aiSettings.apiKey,
         model: aiSettings.model,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted || requestId !== aiRequestRef.current) {
+        return;
+      }
       const text = String(output || '')
         .trim()
         .replace(/^["“”']+|["“”']+$/g, '');
@@ -865,11 +907,21 @@ export default function CVPreview({
         previous ? { ...previous, options: [...previous.options, text] } : previous,
       );
     } catch (err) {
+      if (
+        controller.signal.aborted ||
+        requestId !== aiRequestRef.current ||
+        err?.name === 'AbortError'
+      ) {
+        return;
+      }
       setAiError(`${t.aiRewriteError} (${err.message})`);
     } finally {
-      setAiLoading(false);
+      if (requestId === aiRequestRef.current) {
+        aiAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
-  }, [aiSettings.endpoint, aiSettings.apiKey, aiSettings.model, selection, t.aiRewriteError]);
+  }, [aiPopover, aiSettings.endpoint, aiSettings.apiKey, aiSettings.model, t.aiRewriteError]);
 
   const runFormatRef = useRef(runFormat);
   runFormatRef.current = runFormat;

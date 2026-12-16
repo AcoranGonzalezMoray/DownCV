@@ -1,5 +1,5 @@
-<!DOCTYPE html>
-<html lang="es">
+<!doctype html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/jpeg" href="./icon.jpg" />
@@ -7,6 +7,24 @@
     <link rel="manifest" href="./manifest.json" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          var lang = localStorage.getItem('downcv_lang');
+          if (lang === 'es' || lang === 'en') {
+            document.documentElement.lang = lang;
+          }
+          var theme = localStorage.getItem('downcv_theme');
+          if (theme !== 'dark' && theme !== 'light') {
+            theme =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          }
+          document.documentElement.setAttribute('data-theme', theme);
+        } catch (error) {}
+      })();
+    </script>
     <title>DownCV - Markdown CV Editor & ATS Optimization Engine</title>
   </head>
   <body class="bg-[var(--ui-bg-primary)] text-[var(--ui-text-primary)] antialiased">

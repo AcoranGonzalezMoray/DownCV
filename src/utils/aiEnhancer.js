@@ -135,9 +135,11 @@ export async function callAIEndpoint({
   endpoint = 'http://localhost:11434/v1/chat/completions',
   apiKey = '',
   model = 'llama3',
+  signal,
 }) {
   const res = await fetch(endpoint, {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),

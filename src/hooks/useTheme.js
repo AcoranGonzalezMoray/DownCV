@@ -23,29 +23,50 @@ export default function useTheme() {
   const [theme, setThemeState] = useState(getInitialTheme);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(STORAGE_KEY, theme);
-    } catch (_e) {}
+    document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = (e) => {
       try {
-        if (!localStorage.getItem(STORAGE_KEY)) {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored !== 'dark' && stored !== 'light') {
           setThemeState(e.matches ? 'dark' : 'light');
         }
-      } catch (_err) {}
+      } catch (_err) {
+        setThemeState(e.matches ? 'dark' : 'light');
+      }
     };
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const persistTheme = useCallback((value) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, value);
+    } catch (_e) {}
   }, []);
 
-  return { theme, toggleTheme, setTheme: setThemeState };
+  const toggleTheme = useCallback(() => {
+    setThemeState((previous) => {
+      const next = previous === 'dark' ? 'light' : 'dark';
+      persistTheme(next);
+      return next;
+    });
+  }, [persistTheme]);
+
+  const setTheme = useCallback(
+    (next) => {
+      setThemeState((previous) => {
+        const value = typeof next === 'function' ? next(previous) : next;
+        const normalized = value === 'dark' ? 'dark' : 'light';
+        persistTheme(normalized);
+        return normalized;
+      });
+    },
+    [persistTheme],
+  );
+
+  return { theme, toggleTheme, setTheme };
 }
