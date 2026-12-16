@@ -440,6 +440,7 @@ export default function ATSAnalyzer({
       t,
       sourceMarkdown: markdown,
       title: currentDraftName || t.atsPreviewTitle,
+      lang,
     });
   };
 

@@ -1,4 +1,5 @@
 import { exportFilename } from './exportName';
+import { safeHref } from './markdownParser';
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -16,10 +17,13 @@ export function inlineHtml(markdown = '') {
     .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>')
     .replace(/(^|[\s(])_([^_\n]+)_/g, '$1<em>$2</em>')
     .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
-    .replace(
-      /\[([^\]\n]+)\]\(([^)\s]+)\)/g,
-      '<a href="$2" class="text-cyan-400 hover:underline" target="_blank" rel="noreferrer">$1</a>',
-    );
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (match, label, rawHref) => {
+      const href = safeHref(rawHref.replace(/&amp;/g, '&'));
+      if (!href) {
+        return label;
+      }
+      return `<a href="${escapeHtml(href)}" class="text-cyan-400 hover:underline" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
   html = html.replace(/\*\*/g, '').replace(/__/g, '');
   return html.replace(
     new RegExp(`${CODE_PLACEHOLDER}([^]+)${CODE_PLACEHOLDER}`, 'g'),
