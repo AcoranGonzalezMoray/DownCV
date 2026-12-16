@@ -184,7 +184,6 @@ function RuleParamsEditor({ draft, onChange, t }) {
       setTermsText((params.terms || []).join('\n'));
     }
     // Only reset the raw textarea when the edited rule changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.id, draft.type]);
 
   if (TERM_TYPES.has(draft.type)) {

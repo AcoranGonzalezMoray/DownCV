@@ -2,14 +2,15 @@
   "name": "DownCV - Markdown CV & ATS Optimizer",
   "short_name": "DownCV",
   "description": "Local-first privacy-focused Markdown CV builder and ATS optimizer",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon.jpg",
+      "src": "icon.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any maskable"
