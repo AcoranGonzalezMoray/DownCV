@@ -70,6 +70,36 @@ describe('useKeyboardShortcuts', () => {
     unmount();
   });
 
+  it('does not steal a bare slash while typing in an editable field', () => {
+    const h = handlers();
+    const { unmount } = renderHook(() => useKeyboardShortcuts(h));
+    const input = document.createElement('textarea');
+    document.body.appendChild(input);
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '/' });
+    input.dispatchEvent(event);
+
+    expect(h.onSearch).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    input.remove();
+    unmount();
+  });
+
+  it('can scope formatting shortcuts to the textarea', () => {
+    const h = handlers();
+    const { unmount } = renderHook(() => useKeyboardShortcuts({ ...h, formatScoped: true }));
+    press('b', { ctrlKey: true });
+    expect(h.onBold).not.toHaveBeenCalled();
+
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    textarea.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'b', ctrlKey: true }),
+    );
+    expect(h.onBold).toHaveBeenCalledTimes(1);
+    textarea.remove();
+    unmount();
+  });
+
   it('leaves plain typing alone', () => {
     const h = handlers();
     const { unmount } = renderHook(() => useKeyboardShortcuts(h));

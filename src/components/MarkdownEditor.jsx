@@ -72,6 +72,8 @@ export default function MarkdownEditor({
   const searchInputRef = React.useRef(null);
   const backdropRef = React.useRef(null);
   const pendingSelection = useRef(null);
+  const markdownRef = useRef(markdown);
+  markdownRef.current = markdown;
   const pendingScroll = useRef(null);
   const caretRef = useRef(null);
   const [copied, setCopied] = useState(false);
@@ -191,30 +193,42 @@ export default function MarkdownEditor({
     return () => clearTimeout(timer);
   }, [snippetNotice]);
 
-  const scrollToMatch = useCallback(
-    (offset, length) => {
-      const textarea = textareaRef.current;
-      if (!textarea) {
-        return;
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setMatches([]);
+    setCurrentMatchIndex(0);
+  }, [setSearchOpen]);
+
+  const toggleSearch = useCallback(() => {
+    if (searchOpen) {
+      closeSearch();
+    } else {
+      setSearchOpen(true);
+    }
+  }, [closeSearch, searchOpen, setSearchOpen]);
+
+  const scrollToMatch = useCallback((offset, length) => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.setSelectionRange(offset, offset + length);
+    const ratio = ratioAtOffset(markdownRef.current, offset);
+    const scrollable = textarea.scrollHeight - textarea.clientHeight;
+    if (scrollable > 0) {
+      const targetScroll = Math.round(ratio * scrollable);
+      const currentScroll = textarea.scrollTop;
+      const viewHeight = textarea.clientHeight;
+      if (targetScroll < currentScroll || targetScroll > currentScroll + viewHeight - 60) {
+        textarea.scrollTop = Math.max(0, targetScroll - Math.round(viewHeight / 3));
       }
-      textarea.setSelectionRange(offset, offset + length);
-      const ratio = ratioAtOffset(markdown, offset);
-      const scrollable = textarea.scrollHeight - textarea.clientHeight;
-      if (scrollable > 0) {
-        const targetScroll = Math.round(ratio * scrollable);
-        const currentScroll = textarea.scrollTop;
-        const viewHeight = textarea.clientHeight;
-        if (targetScroll < currentScroll || targetScroll > currentScroll + viewHeight - 60) {
-          textarea.scrollTop = Math.max(0, targetScroll - Math.round(viewHeight / 3));
-        }
-      }
-      if (backdropRef.current) {
-        backdropRef.current.scrollTop = textarea.scrollTop;
-        backdropRef.current.scrollLeft = textarea.scrollLeft;
-      }
-    },
-    [markdown],
-  );
+    }
+    if (backdropRef.current) {
+      backdropRef.current.scrollTop = textarea.scrollTop;
+      backdropRef.current.scrollLeft = textarea.scrollLeft;
+    }
+  }, []);
 
   const goToMatch = useCallback(
     (index) => {
@@ -238,13 +252,18 @@ export default function MarkdownEditor({
   }, [goToMatch, currentMatchIndex]);
 
   useEffect(() => {
+    if (!searchOpen) {
+      setMatches([]);
+      setCurrentMatchIndex(0);
+      return;
+    }
     if (!searchQuery.trim()) {
       setMatches([]);
       setCurrentMatchIndex(0);
       return;
     }
     const query = searchQuery.toLowerCase();
-    const text = markdown.toLowerCase();
+    const text = markdownRef.current.toLowerCase();
     const foundIndices = [];
     let pos = text.indexOf(query);
     while (pos !== -1) {
@@ -256,7 +275,7 @@ export default function MarkdownEditor({
     if (foundIndices.length > 0) {
       scrollToMatch(foundIndices[0], query.length);
     }
-  }, [searchQuery, markdown, scrollToMatch]);
+  }, [searchOpen, searchQuery, scrollToMatch]);
 
   const renderHighlights = () => {
     const ranges = [];
@@ -636,7 +655,8 @@ export default function MarkdownEditor({
   useKeyboardShortcuts({
     onBold: () => formatSelection('bold'),
     onItalic: () => formatSelection('italic'),
-    onSearch: () => setSearchOpen(!searchOpen),
+    onSearch: toggleSearch,
+    formatScoped: true,
   });
 
   useEffect(() => {
@@ -822,11 +842,14 @@ export default function MarkdownEditor({
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
-            onClick={() => setSearchOpen(!searchOpen)}
+            onClick={toggleSearch}
+            aria-label={t.searchPlaceholder}
+            aria-expanded={searchOpen}
             className={`p-1.5 rounded border transition flex items-center gap-1 text-xs ${searchOpen ? 'bg-[var(--ui-accent)] text-[var(--ui-text-inverse)]' : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-card)] border-[var(--ui-border-primary)]'}`}
             title={t.searchPlaceholder}
           >
-            <Search className="w-4 h-4" /> <span className="hidden sm:inline">Search</span>
+            <Search className="w-4 h-4" />{' '}
+            <span className="hidden sm:inline">{t.searchPlaceholder}</span>
           </button>
           <div className="relative" ref={libraryRef}>
             <button

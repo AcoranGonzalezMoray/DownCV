@@ -220,9 +220,9 @@ describe('ATSAnalyzer', () => {
 
     clickEvaluate();
     await waitFor(() => expect(evaluatePdf).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('button', { name: /last evaluation/i }).getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    expect(
+      screen.getByRole('button', { name: /last evaluation/i }).getAttribute('aria-expanded'),
+    ).toBe('false');
   });
 
   it('opens a history record and compares it with the previous one', async () => {
@@ -246,9 +246,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(state.history).toHaveLength(2));
 
     fireEvent.click(screen.getByRole('button', { name: /last evaluation/i }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: t.atsPdfCompare })).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: t.atsPdfCompare })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: t.atsPdfCompare }));
     expect(screen.getByText(new RegExp(t.atsPdfDiffAdded))).toBeTruthy();
   });
@@ -276,8 +274,10 @@ describe('ATSAnalyzer', () => {
     clickEvaluate();
     await waitFor(() => expect(state.history).toHaveLength(1));
 
-    const fixAll = await waitFor(() => screen.getByRole('button', { name: /\(2\)/ }));
-    expect(fixAll.textContent).toContain('(2)');
+    const fixAll = await waitFor(() =>
+      screen.getByRole('button', { name: /Fix all 2 safe issues/ }),
+    );
+    expect(fixAll.textContent).not.toContain('{n}');
     fireEvent.click(fixAll);
     await waitFor(() => expect(setMarkdown).toHaveBeenCalled());
     const fixed = setMarkdown.mock.calls.at(-1)[0];
@@ -297,9 +297,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(state.history).toHaveLength(1));
 
     await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) }),
-      ).toBeTruthy(),
+      expect(screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) })).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) }));
     await waitFor(() => expect(setStyles).toHaveBeenCalled());
@@ -367,7 +365,9 @@ describe('ATSAnalyzer', () => {
       .getAllByRole('listitem')
       .map((item) => Number(item.textContent.match(/-(\d+)/)[1]));
     expect(impacts).toEqual([...impacts].sort((a, b) => b - a));
-    expect(screen.getByRole('button', { name: new RegExp(translations.en.atsReportLabel) })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: new RegExp(translations.en.atsReportLabel) }),
+    ).toBeTruthy();
   });
 
   it('keeps tightening until the reader also lands on one page', async () => {
@@ -387,9 +387,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(vi.mocked(fitToPages).mock.calls.length).toBeGreaterThan(1));
     await waitFor(() => expect(fitToPages).toHaveBeenCalledTimes(4));
 
-    const scales = vi
-      .mocked(fitToPages)
-      .mock.calls.map(([, , options]) => options.maxScale);
+    const scales = vi.mocked(fitToPages).mock.calls.map(([, , options]) => options.maxScale);
     expect(scales[0]).toBe(1);
     scales.slice(1).forEach((scale) => expect(scale).toBeLessThan(1));
   });
@@ -438,7 +436,6 @@ describe('ATSAnalyzer', () => {
     );
     expect(screen.queryByText(t.atsPdfFitImpossible)).toBe(null);
   });
-
 
   it('matches a job posting, honours the seniority and offers the letter', () => {
     const cv = '# Ana Gomez\n\nSenior Engineer with Kubernetes migration experience';

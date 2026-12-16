@@ -894,7 +894,8 @@ export default function ATSAnalyzer({
                       </>
                     ) : (
                       <>
-                        <Wand2 className="w-3.5 h-3.5" /> {t.atsPdfFixAll} ({batchFixes.length})
+                        <Wand2 className="w-3.5 h-3.5" />{' '}
+                        {t.atsPdfFixAll.replace('{n}', String(batchFixes.length))}
                       </>
                     )}
                   </button>

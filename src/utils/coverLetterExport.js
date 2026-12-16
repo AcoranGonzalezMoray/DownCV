@@ -66,10 +66,12 @@ function inline(text) {
 }
 
 export function printCoverLetter(markdown, styles) {
-  const win = window.open('', '_blank', 'noopener,width=900,height=1200');
+  // Never pass "noopener" here: with that feature window.open returns null and printing can't start.
+  const win = window.open('', '_blank', 'width=900,height=1200');
   if (!win) {
     return false;
   }
+  win.opener = null;
   win.document.write(letterPrintDocument(markdown, styles));
   win.document.close();
 

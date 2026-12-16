@@ -177,22 +177,38 @@ function LanguageTabs({ value, onChange, t }) {
 function RuleParamsEditor({ draft, onChange, t }) {
   const params = draft.params || {};
   const setParam = (patch) => onChange({ ...draft, params: { ...params, ...patch } });
+  const [termsText, setTermsText] = useState(() => (params.terms || []).join('\n'));
+
+  useEffect(() => {
+    if (TERM_TYPES.has(draft.type)) {
+      setTermsText((params.terms || []).join('\n'));
+    }
+    // Only reset the raw textarea when the edited rule changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.id, draft.type]);
 
   if (TERM_TYPES.has(draft.type)) {
+    const parseTerms = (raw) =>
+      raw
+        .split('\n')
+        .map((term) => term.trim())
+        .filter(Boolean);
     return (
       <label className="block space-y-1">
         <span className={labelClass}>{t.atsRulesTerms}</span>
         <textarea
           rows={3}
-          value={(params.terms || []).join('\n')}
-          onChange={(event) =>
-            setParam({
-              terms: event.target.value
-                .split('\n')
-                .map((term) => term.trim())
-                .filter(Boolean),
-            })
-          }
+          value={termsText}
+          onChange={(event) => {
+            const raw = event.target.value;
+            setTermsText(raw);
+            setParam({ terms: parseTerms(raw) });
+          }}
+          onBlur={() => {
+            const normalized = parseTerms(termsText).join('\n');
+            setTermsText(normalized);
+            setParam({ terms: parseTerms(normalized) });
+          }}
           placeholder={'docker\nkubernetes\naws'}
           aria-label={t.atsRulesTerms}
           className={`${fieldClass} resize-none font-mono`}
