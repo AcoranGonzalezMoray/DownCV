@@ -20,6 +20,111 @@ const MAX_POINTS = 20;
 const MAX_TERMS = 50;
 const MAX_TERM_LENGTH = 120;
 const MAX_PATTERN_LENGTH = 500;
+const MAX_GROUPS = 50;
+const MAX_RULES_PER_GROUP = 50;
+const MAX_TOTAL_RULES = 200;
+const MAX_RULE_TEXT = 20000;
+const MAX_QUANTIFIERS = 50;
+const MAX_GROUP_DEPTH = 10;
+
+export function isSafeRegexPattern(pattern) {
+  const source = String(pattern || '');
+  if (!source || source.length > MAX_PATTERN_LENGTH) {
+    return false;
+  }
+  const stack = [];
+  let inClass = false;
+  let escaped = false;
+  let quantifiers = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      if (/[1-9k]/.test(source[index + 1] || '')) {
+        return false;
+      }
+      escaped = true;
+      continue;
+    }
+    if (inClass) {
+      if (char === ']') {
+        inClass = false;
+      }
+      continue;
+    }
+    if (char === '[') {
+      inClass = true;
+      continue;
+    }
+    if (char === '(') {
+      if (stack.length >= MAX_GROUP_DEPTH) {
+        return false;
+      }
+      stack.push({ hasQuantifier: false, hasAlternation: false });
+      if (source[index + 1] === '?') {
+        if (source[index + 2] === '<' && source[index + 3] !== '=' && source[index + 3] !== '!') {
+          const close = source.indexOf('>', index + 3);
+          if (close === -1) {
+            return false;
+          }
+          index = close;
+        } else {
+          index += 2;
+        }
+      }
+      continue;
+    }
+    if (char === '|') {
+      if (stack.length) {
+        stack[stack.length - 1].hasAlternation = true;
+      }
+      continue;
+    }
+    if (char === ')') {
+      const group = stack.pop();
+      if (!group) {
+        return false;
+      }
+      const quantified = /^(?:[+*?]|\{\d+(?:,\d*)?\})/.test(source.slice(index + 1));
+      const complex = group.hasQuantifier || group.hasAlternation;
+      if (quantified && complex) {
+        return false;
+      }
+      if (stack.length && (complex || quantified)) {
+        stack[stack.length - 1].hasQuantifier = true;
+      }
+      continue;
+    }
+    if (char === '?' || char === '*' || char === '+') {
+      quantifiers += 1;
+      if (quantifiers > MAX_QUANTIFIERS) {
+        return false;
+      }
+      if (stack.length) {
+        stack[stack.length - 1].hasQuantifier = true;
+      }
+      continue;
+    }
+    if (char === '{') {
+      const match = source.slice(index).match(/^\{\d+(?:,\d*)?\}/);
+      if (!match) {
+        continue;
+      }
+      index += match[0].length - 1;
+      quantifiers += 1;
+      if (quantifiers > MAX_QUANTIFIERS) {
+        return false;
+      }
+      if (stack.length) {
+        stack[stack.length - 1].hasQuantifier = true;
+      }
+    }
+  }
+  return !inClass && stack.length === 0;
+}
 
 const emptyText = () => ({ en: '', es: '' });
 
@@ -153,6 +258,8 @@ function validateParams(type, params = {}) {
     value.flags = String(params.flags ?? 'i').replace(/[^imsu]/g, '') || 'i';
     if (!value.pattern || value.pattern.length > MAX_PATTERN_LENGTH) {
       errors.push('pattern');
+    } else if (!isSafeRegexPattern(value.pattern)) {
+      errors.push('pattern');
     } else {
       try {
         new RegExp(value.pattern, value.flags);
@@ -230,8 +337,11 @@ export function validateGroup(input) {
   if (!rawRules) {
     errors.push('rules');
   } else {
+    if (rawRules.length > MAX_RULES_PER_GROUP) {
+      errors.push('rules');
+    }
     const seen = new Set();
-    rawRules.forEach((rawRule, index) => {
+    rawRules.slice(0, MAX_RULES_PER_GROUP).forEach((rawRule, index) => {
       const result = validateRule(rawRule);
       errors.push(...result.errors.map((error) => `rules.${index}.${error}`));
       if (!seen.has(result.value.id)) {
@@ -256,12 +366,13 @@ export function sanitizeStoredGroups(value) {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.flatMap((rawGroup) => {
+  return value.slice(0, MAX_GROUPS).flatMap((rawGroup) => {
     const name = localized(rawGroup?.name);
     if (!hasText(name)) {
       return [];
     }
     const rules = (Array.isArray(rawGroup?.rules) ? rawGroup.rules : [])
+      .slice(0, MAX_RULES_PER_GROUP)
       .map((rawRule) => validateRule(rawRule))
       .filter((result) => result.ok)
       .map((result) => result.value);
@@ -280,15 +391,18 @@ export function sanitizeStoredGroups(value) {
 
 export function activeCustomRules(groups = []) {
   const active = [];
-  for (const group of groups || []) {
+  for (const group of (Array.isArray(groups) ? groups : []).slice(0, MAX_GROUPS)) {
     if (!group || group.enabled === false) {
       continue;
     }
-    for (const rule of group.rules || []) {
+    for (const rule of (group.rules || []).slice(0, MAX_RULES_PER_GROUP)) {
       if (!rule || rule.enabled === false) {
         continue;
       }
       active.push({ ...rule, groupId: group.id, groupName: group.name });
+      if (active.length >= MAX_TOTAL_RULES) {
+        return active;
+      }
     }
   }
   return active;
@@ -375,13 +489,23 @@ export function evaluateCustomRule(rule, { text = '', flat, wordCount } = {}) {
       return totalWords >= (Number(params.min) || 0) && totalWords <= (Number(params.max) || 0);
     case 'regex':
       try {
-        return new RegExp(params.pattern, params.flags || 'i').test(source);
+        const pattern = params.pattern;
+        if (!isSafeRegexPattern(pattern)) {
+          return false;
+        }
+        const flags = String(params.flags || 'i').replace(/[^imsu]/g, '') || 'i';
+        return new RegExp(pattern, flags).test(source.slice(0, MAX_RULE_TEXT));
       } catch (_error) {
         return false;
       }
     case 'notRegex':
       try {
-        return !new RegExp(params.pattern, params.flags || 'i').test(source);
+        const pattern = params.pattern;
+        if (!isSafeRegexPattern(pattern)) {
+          return false;
+        }
+        const flags = String(params.flags || 'i').replace(/[^imsu]/g, '') || 'i';
+        return !new RegExp(pattern, flags).test(source.slice(0, MAX_RULE_TEXT));
       } catch (_error) {
         return false;
       }
@@ -416,6 +540,9 @@ export function parseRuleGroups(input) {
   if (!Array.isArray(data.groups)) {
     throw new Error('invalid-data');
   }
+  if (data.groups.length > MAX_GROUPS) {
+    throw new Error('invalid-data');
+  }
 
   return data.groups.map((rawGroup) => {
     const result = validateGroup(rawGroup);
@@ -427,13 +554,19 @@ export function parseRuleGroups(input) {
 }
 
 export function mergeImportedGroups(existing = [], incoming = [], { replace = false } = {}) {
-  const prepared = (incoming || []).map((group) => ({
-    ...group,
-    id: uid('grp'),
-    rules: (group.rules || []).map((rule) => ({ ...rule, id: uid('rule') })),
-  }));
+  const prepared = (Array.isArray(incoming) ? incoming : [])
+    .map((group) => validateGroup(group))
+    .filter((result) => result.ok)
+    .slice(0, MAX_GROUPS)
+    .map((result) => ({
+      ...result.value,
+      id: uid('grp'),
+      rules: result.value.rules
+        .slice(0, MAX_RULES_PER_GROUP)
+        .map((rule) => ({ ...rule, id: uid('rule') })),
+    }));
   if (replace) {
     return prepared;
   }
-  return [...(existing || []), ...prepared];
+  return [...(Array.isArray(existing) ? existing : []), ...prepared];
 }

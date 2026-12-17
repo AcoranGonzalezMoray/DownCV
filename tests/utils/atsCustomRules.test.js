@@ -8,6 +8,7 @@ import {
   customRulesSignature,
   evaluateCustomRule,
   exportRuleGroups,
+  isSafeRegexPattern,
   mergeImportedGroups,
   parseRuleGroups,
   sanitizeStoredGroups,
@@ -74,6 +75,34 @@ describe('validateRule', () => {
     const result = validateRule(rule({ type: 'regex', params: { pattern: '([a-z', flags: 'i' } }));
     expect(result.ok).toBe(false);
     expect(result.errors).toContain('pattern');
+  });
+
+  it('rejects dangerous regular expressions before they can run', () => {
+    expect(isSafeRegexPattern('^docker$')).toBe(true);
+    expect(isSafeRegexPattern('\\b(?:docker|kubernetes)\\b')).toBe(true);
+    expect(isSafeRegexPattern('(a+)+$')).toBe(false);
+    expect(isSafeRegexPattern('(a|aa)*')).toBe(false);
+    expect(isSafeRegexPattern('(a)\\1')).toBe(false);
+    expect(isSafeRegexPattern('(?:a|b)+')).toBe(false);
+    expect(isSafeRegexPattern('((a+))+')).toBe(false);
+    expect(isSafeRegexPattern('('.repeat(60) + 'a' + ')'.repeat(60))).toBe(false);
+
+    const nested = validateRule(rule({ type: 'regex', params: { pattern: '(a+)+$', flags: 'i' } }));
+    expect(nested.ok).toBe(false);
+    expect(nested.errors).toContain('pattern');
+
+    expect(
+      evaluateCustomRule(
+        { type: 'regex', params: { pattern: '(a+)+$', flags: 'i' } },
+        { text: `${'a'.repeat(40)}!` },
+      ),
+    ).toBe(false);
+    expect(
+      evaluateCustomRule(
+        { type: 'notRegex', params: { pattern: '(a+)+$', flags: 'i' } },
+        { text: `${'a'.repeat(40)}!` },
+      ),
+    ).toBe(false);
   });
 
   it('rejects empty term lists', () => {

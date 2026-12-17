@@ -28,7 +28,7 @@ import {
   FileDown,
   Settings2,
 } from 'lucide-react';
-import { hashMarkdown, toHistoryRecord } from '../utils/atsPdfHistory';
+import { hashLayout, hashMarkdown, toHistoryRecord } from '../utils/atsPdfHistory';
 import { applyFix, applyAllFixes, canApplyFix, pendingFixes } from '../utils/markdownFixes';
 import { diffLines, diffStats, scoreTrend } from '../utils/evaluationDiff';
 import { matchJobDescription } from '../utils/jobMatcher';
@@ -217,7 +217,16 @@ function CheckRow({ check, onFix, canFix, fixLabel }) {
   );
 }
 
-function EvaluationDetails({ record, previous, t, stale, rulesStale, showDiff, onToggleDiff }) {
+function EvaluationDetails({
+  record,
+  previous,
+  t,
+  stale,
+  layoutStale,
+  rulesStale,
+  showDiff,
+  onToggleDiff,
+}) {
   const date = new Date(record.createdAt);
   return (
     <div className="mt-2 space-y-3 border-l-2 border-[var(--ui-border-primary)] pl-3">
@@ -238,6 +247,11 @@ function EvaluationDetails({ record, previous, t, stale, rulesStale, showDiff, o
           {stale && (
             <div className="flex items-center gap-1 text-amber-400">
               <AlertTriangle className="w-3 h-3" /> {t.atsPdfStale}
+            </div>
+          )}
+          {layoutStale && (
+            <div className="flex items-center gap-1 text-amber-400">
+              <AlertTriangle className="w-3 h-3" /> {t.atsPdfLayoutStale}
             </div>
           )}
           {rulesStale && (
@@ -314,6 +328,7 @@ export default function ATSAnalyzer({
   const setJobDesc = onJobBriefChange || (() => {});
 
   const currentHash = hashMarkdown(markdown || '');
+  const currentLayoutHash = hashLayout(styles);
   const latest = history[0] || null;
   const trend = useMemo(() => scoreTrend(history), [history]);
   const needsFit = latest && latest.pageCount > 1;
@@ -322,6 +337,11 @@ export default function ATSAnalyzer({
     () => (customRules.length > 0 ? customRulesSignature(customRules) : ''),
     [customRules],
   );
+  const latestSourceStale = Boolean(latest) && latest.sourceHash !== currentHash;
+  const latestLayoutStale =
+    Boolean(latest) && Boolean(latest.layoutHash) && latest.layoutHash !== currentLayoutHash;
+  const latestRulesStale = Boolean(latest) && (latest.rulesSignature || '') !== rulesSignature;
+  const latestStale = latestSourceStale || latestLayoutStale || latestRulesStale;
 
   const pushRecord = (record) => {
     setHistory((previous) => {
@@ -374,6 +394,14 @@ export default function ATSAnalyzer({
       const next = result.changed ? result.styles : base;
 
       if (!layoutMoved(styles, next)) {
+        const reachedTarget =
+          result.reached === true || (Number.isFinite(result.pages) && result.pages <= 1);
+        if (reachedTarget) {
+          setFitWatch(null);
+          setNotice(null);
+          setStatus('idle');
+          return;
+        }
         setError(t.atsPdfFitImpossible);
         setStatus('error');
         return;
@@ -454,8 +482,10 @@ export default function ATSAnalyzer({
     setFitWatch(null);
   };
 
+  const fixLang = latest?.cvLang || lang;
+
   const applyCheckFix = async (check) => {
-    const result = applyFix(markdown, check.fix, lang);
+    const result = applyFix(markdown, check.fix, fixLang);
     if (!result) {
       return;
     }
@@ -464,7 +494,7 @@ export default function ATSAnalyzer({
   };
 
   const applyEveryFix = async () => {
-    const result = applyAllFixes(markdown, latest?.checks, lang);
+    const result = applyAllFixes(markdown, latest?.checks, fixLang);
     if (!result.applied.length) {
       return;
     }
@@ -476,8 +506,8 @@ export default function ATSAnalyzer({
   const busy = status === 'running' || status === 'fitting';
 
   const batchFixes = useMemo(
-    () => (latest ? pendingFixes(markdown, latest.checks, lang) : []),
-    [latest, markdown, lang],
+    () => (latest && !latestStale ? pendingFixes(markdown, latest.checks, fixLang) : []),
+    [latest, latestStale, markdown, fixLang],
   );
 
   return (
@@ -745,8 +775,8 @@ export default function ATSAnalyzer({
               </p>
             )}
 
-            {status === 'error' && (
-              <p className="text-xs text-red-400 flex items-start gap-2">
+            {(status === 'error' || importStatus === 'error') && error && (
+              <p className="text-xs text-red-400 flex items-start gap-2" role="alert">
                 <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {error}
               </p>
             )}
@@ -758,9 +788,21 @@ export default function ATSAnalyzer({
               </p>
             )}
 
-            {latest && (latest.rulesSignature || '') !== rulesSignature && (
+            {latestRulesStale && (
               <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsRulesStale}
+              </p>
+            )}
+
+            {latestSourceStale && (
+              <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsPdfEvaluationStale}
+              </p>
+            )}
+
+            {latestLayoutStale && (
+              <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsPdfLayoutStale}
               </p>
             )}
 
@@ -868,7 +910,11 @@ export default function ATSAnalyzer({
                     <CheckRow
                       key={check.id || check.title}
                       check={check}
-                      canFix={Boolean(check.fix) && canApplyFix(markdown, check.fix, lang)}
+                      canFix={
+                        !latestStale &&
+                        Boolean(check.fix) &&
+                        canApplyFix(markdown, check.fix, fixLang)
+                      }
                       fixLabel={
                         t[
                           check.fix?.type === 'insertContact'
@@ -962,9 +1008,11 @@ export default function ATSAnalyzer({
                   {history.map((record, index) => {
                     const isOpen = openId === record.id;
                     const markdownStale = record.sourceHash !== currentHash;
+                    const layoutStale =
+                      Boolean(record.layoutHash) && record.layoutHash !== currentLayoutHash;
                     const recordRulesSignature = record.rulesSignature || '';
                     const rulesStale = recordRulesSignature !== rulesSignature;
-                    const stale = markdownStale || rulesStale;
+                    const stale = markdownStale || layoutStale || rulesStale;
                     return (
                       <li key={record.id}>
                         <button
@@ -1000,6 +1048,7 @@ export default function ATSAnalyzer({
                             previous={history[index + 1] || null}
                             t={t}
                             stale={markdownStale}
+                            layoutStale={layoutStale}
                             rulesStale={rulesStale}
                             showDiff={showDiff}
                             onToggleDiff={() => setShowDiff((value) => !value)}

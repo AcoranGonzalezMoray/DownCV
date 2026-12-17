@@ -25,14 +25,20 @@ function insertAfterTitle(markdown, block) {
 
 const FIXES = {
   insertContact: (markdown, lang) => {
-    if (EMAIL_RE.test(markdown) && PHONE_RE.test(markdown) && PROFILE_RE.test(markdown)) {
+    const missing = [];
+    if (!EMAIL_RE.test(markdown)) {
+      missing.push(lang === 'es' ? 'email@ejemplo.com' : 'email@example.com');
+    }
+    if (!PHONE_RE.test(markdown)) {
+      missing.push(lang === 'es' ? '+34 600 000 000' : '+1 555 000 0000');
+    }
+    if (!PROFILE_RE.test(markdown)) {
+      missing.push(lang === 'es' ? 'linkedin.com/in/usuario' : 'linkedin.com/in/username');
+    }
+    if (missing.length === 0) {
       return null;
     }
-    const block =
-      lang === 'es'
-        ? 'email@ejemplo.com | +34 600 000 000 | linkedin.com/in/usuario'
-        : 'email@example.com | +1 555 000 0000 | linkedin.com/in/username';
-    return { markdown: insertAfterTitle(markdown, block), caretOffset: 0 };
+    return { markdown: insertAfterTitle(markdown, missing.join(' | ')), caretOffset: 0 };
   },
 
   insertSummary: (markdown, lang) => {

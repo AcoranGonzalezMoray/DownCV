@@ -125,6 +125,7 @@ export const translations = {
     atsPdfHistory: 'Evaluation history',
     atsPdfHistoryEmpty: 'No evaluations yet. Run the first one to start the history.',
     atsPdfPages: 'pages',
+    atsPdfPage: 'page',
     atsPdfPageCount: 'Page count',
     atsPdfPageCountFail: 'More pages than an ATS expects',
     atsPdfChars: 'characters extracted',
@@ -132,6 +133,10 @@ export const translations = {
     atsPdfSize: 'PDF size',
     atsPdfError: 'The PDF could not be evaluated.',
     atsPdfStale: 'Markdown changed since this evaluation',
+    atsPdfEvaluationStale:
+      'The CV changed since this evaluation. Run it again to refresh the score.',
+    atsPdfLayoutStale:
+      'Layout or styles changed since this evaluation. Run it again to score the current PDF.',
     atsPdfCvIsSpanish:
       'This CV is written in Spanish, so it was measured with the Spanish headings, verbs and keywords.',
     atsPdfCvIsEnglish:
@@ -219,6 +224,10 @@ export const translations = {
     atsPdfHeadingsSeen: 'headings kept',
     atsPdfHeadingsExample:
       'Keep section headings short and on their own line: a long title wraps and stops looking like a heading.',
+    atsPdfHeadingsNoSource:
+      'Not scored: an imported PDF has no Markdown source to compare its headings against.',
+    atsPdfHeadingsNoSourceExample:
+      'Export the CV from DownCV or review the section titles manually in the PDF.',
 
     atsPdfEmoji: 'Characters a parser drops',
     atsPdfEmojiPass: 'No emoji and no image placeholder in the text layer.',
@@ -816,6 +825,7 @@ export const translations = {
     atsPdfHistoryEmpty:
       'Todavía no hay evaluaciones. Ejecuta la primera para iniciar el historial.',
     atsPdfPages: 'páginas',
+    atsPdfPage: 'página',
     atsPdfPageCount: 'Número de páginas',
     atsPdfPageCountFail: 'Más páginas de las que espera un ATS',
     atsPdfChars: 'caracteres extraídos',
@@ -823,6 +833,10 @@ export const translations = {
     atsPdfSize: 'Tamaño del PDF',
     atsPdfError: 'No se pudo evaluar el PDF.',
     atsPdfStale: 'El Markdown cambió desde esta evaluación',
+    atsPdfEvaluationStale:
+      'El CV cambió desde esta evaluación. Vuelve a analizarlo para actualizar la puntuación.',
+    atsPdfLayoutStale:
+      'El diseño o los estilos cambiaron desde esta evaluación. Vuelve a analizarlo para puntuar el PDF actual.',
     atsPdfCvIsSpanish:
       'Este CV está escrito en español, así que se ha evaluado con las secciones, verbos y palabras clave en español.',
     atsPdfCvIsEnglish:
@@ -913,6 +927,10 @@ export const translations = {
     atsPdfHeadingsSeen: 'encabezados conservados',
     atsPdfHeadingsExample:
       'Mantén los encabezados cortos y en su propia línea: un título largo se parte y deja de parecer un encabezado.',
+    atsPdfHeadingsNoSource:
+      'No puntúa: un PDF importado no tiene Markdown de origen con el que comparar sus encabezados.',
+    atsPdfHeadingsNoSourceExample:
+      'Exporta el CV desde DownCV o revisa a mano los títulos de sección en el PDF.',
 
     atsPdfEmoji: 'Caracteres que el parser descarta',
     atsPdfEmojiPass: 'Ni emojis ni marcadores de imagen en la capa de texto.',
