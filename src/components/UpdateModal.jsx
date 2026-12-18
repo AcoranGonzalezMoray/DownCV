@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
   Check,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { compareUrlFor } from '../utils/versionCheck';
 import { UPDATE_COMMAND } from '../data/versionInfo';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function UpdateModal({
   open,
@@ -26,20 +27,14 @@ export default function UpdateModal({
   t,
 }) {
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose: onDismiss });
 
   useEffect(() => {
-    if (!open) {
-      return undefined;
+    if (open) {
+      setCopied(false);
     }
-    setCopied(false);
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onDismiss();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onDismiss]);
+  }, [open]);
 
   if (!open) {
     return null;
@@ -69,6 +64,7 @@ export default function UpdateModal({
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onDismiss} />
       {resolved ? (
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={t.updateResolvedTitle}
@@ -108,13 +104,14 @@ export default function UpdateModal({
         </div>
       ) : (
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={t.updateTitle}
           className="relative flex max-h-[90vh] w-full max-w-md flex-col space-y-4 overflow-y-auto rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] p-4 shadow-2xl"
         >
           <div className="flex items-start gap-2">
-            <span className="shrink-0 rounded-lg bg-[var(--ui-accent-muted)] p-1.5 text-[var(--ui-accent)]">
+            <span className="shrink-0 rounded-lg bg-[var(--ui-accent-muted)] p-1.5 text-[var(--ui-accent-text)]">
               <ArrowUpCircle className="h-4 w-4" />
             </span>
             <div className="flex-1">
@@ -153,7 +150,7 @@ export default function UpdateModal({
                   key={commit.sha}
                   className="flex items-start gap-2 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)] p-2"
                 >
-                  <GitCommitVertical className="mt-0.5 h-3 w-3 shrink-0 text-[var(--ui-accent)]" />
+                  <GitCommitVertical className="mt-0.5 h-3 w-3 shrink-0 text-[var(--ui-accent-text)]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[11px] font-medium text-[var(--ui-text-primary)]">
                       {commit.message}

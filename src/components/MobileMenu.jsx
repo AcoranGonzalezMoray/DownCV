@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import {
   Bell,
   Command,
@@ -15,15 +15,16 @@ import {
   X,
 } from 'lucide-react';
 import ExportMenu from './ExportMenu';
+import useModalFocus from '../hooks/useModalFocus';
 
 function Row({ icon: Icon, label, badge, onClick }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-3 py-2 text-left text-sm font-medium text-[var(--ui-text-primary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+      className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-3 py-2 text-left text-sm font-medium text-[var(--ui-text-primary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)]"
     >
-      <Icon className="h-4 w-4 shrink-0 text-[var(--ui-accent)]" />
+      <Icon className="h-4 w-4 shrink-0 text-[var(--ui-accent-text)]" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge}
     </button>
@@ -62,18 +63,8 @@ export default function MobileMenu({
   variantIsDirty,
   exports,
 }) {
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const rootRef = useRef(null);
+  useModalFocus({ open, containerRef: rootRef, onClose });
 
   if (!open) {
     return null;
@@ -96,6 +87,7 @@ export default function MobileMenu({
 
   return (
     <div
+      ref={rootRef}
       className="mobile-overlay fixed inset-0 z-[70] no-print"
       role="dialog"
       aria-modal="true"
@@ -199,7 +191,7 @@ export default function MobileMenu({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-3 py-2 text-left text-sm font-medium text-[var(--ui-text-primary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-3 py-2 text-left text-sm font-medium text-[var(--ui-text-primary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)]"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 shrink-0 text-yellow-400" />

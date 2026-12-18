@@ -28,6 +28,13 @@ export const translations = {
     saveNameRequired: 'Enter a name for the CV.',
     saveNameTaken: 'A CV with that name already exists. Pick a different name.',
     deleteDraft: 'Delete CV',
+    copyMarkdown: 'Copy Markdown',
+    copied: 'Copied!',
+    downloadMd: 'Download .md file',
+    importMd: 'Import .md file',
+    previousMatch: 'Previous match',
+    nextMatch: 'Next match',
+    closeSearch: 'Close search',
     confirmDeleteDraft: 'Are you sure you want to delete this CV?',
     openDraft: 'Open CV',
     openDraftOrSample: 'Open CV...',
@@ -357,6 +364,8 @@ export const translations = {
 
     reorderStart: 'Reorder sections',
     reorderDone: 'Done',
+    reorderMoveUp: 'Move section up',
+    reorderMoveDown: 'Move section down',
     reorderHint:
       'Drag a section, or focus it and use the arrow keys. It changes the Markdown order.',
 
@@ -727,6 +736,13 @@ export const translations = {
     saveNameRequired: 'Escribe un nombre para el CV.',
     saveNameTaken: 'Ya existe un CV con ese nombre. Elige otro nombre.',
     deleteDraft: 'Eliminar CV',
+    copyMarkdown: 'Copiar Markdown',
+    copied: '¡Copiado!',
+    downloadMd: 'Descargar archivo .md',
+    importMd: 'Importar archivo .md',
+    previousMatch: 'Coincidencia anterior',
+    nextMatch: 'Siguiente coincidencia',
+    closeSearch: 'Cerrar búsqueda',
     confirmDeleteDraft: '¿Seguro que quieres eliminar este CV?',
     openDraft: 'CV abierto',
     openDraftOrSample: 'Abrir CV...',
@@ -1062,6 +1078,8 @@ export const translations = {
 
     reorderStart: 'Reordenar secciones',
     reorderDone: 'Listo',
+    reorderMoveUp: 'Subir sección',
+    reorderMoveDown: 'Bajar sección',
     reorderHint:
       'Arrastra una sección, o selecciónala y usa las flechas. Cambia el orden del Markdown.',
 

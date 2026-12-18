@@ -52,7 +52,7 @@ function VariantRow({ variant, baseMarkdown, isActive, t, onOpen, onRename, onDe
             type="button"
             onClick={() => onOpen(variant.id)}
             className={`min-w-0 flex-1 truncate text-left text-[11px] font-semibold transition ${
-              isActive ? 'text-[var(--ui-accent)]' : 'text-[var(--ui-text-primary)]'
+              isActive ? 'text-[var(--ui-accent-text)]' : 'text-[var(--ui-text-primary)]'
             }`}
             title={t.variantsOpen}
           >
@@ -67,7 +67,7 @@ function VariantRow({ variant, baseMarkdown, isActive, t, onOpen, onRename, onDe
           }}
           title={t.variantsRename}
           aria-label={`${t.variantsRename}: ${variant.name}`}
-          className="p-0.5 text-[var(--ui-text-muted)] transition hover:text-[var(--ui-accent)]"
+          className="p-0.5 text-[var(--ui-text-muted)] transition hover:text-[var(--ui-accent-text)]"
         >
           <Pencil className="w-3 h-3" />
         </button>
@@ -76,7 +76,7 @@ function VariantRow({ variant, baseMarkdown, isActive, t, onOpen, onRename, onDe
           onClick={() => onCopy(variant.id)}
           title={t.variantsDuplicate}
           aria-label={`${t.variantsDuplicate}: ${variant.name}`}
-          className="p-0.5 text-[var(--ui-text-muted)] transition hover:text-[var(--ui-accent)]"
+          className="p-0.5 text-[var(--ui-text-muted)] transition hover:text-[var(--ui-accent-text)]"
         >
           <Copy className="w-3 h-3" />
         </button>
@@ -171,7 +171,7 @@ export default function VariantsPanel({
   const file = (
     <section className="space-y-2 border-t border-[var(--ui-border-primary)] pt-3">
       <h3 className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-text-tertiary)]">
-        <HardDrive className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.localFileTitle}
+        <HardDrive className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.localFileTitle}
       </h3>
 
       {!localFile.supported ? (
@@ -181,7 +181,7 @@ export default function VariantsPanel({
         </p>
       ) : localFile.isLinked ? (
         <>
-          <p className="flex items-center gap-1.5 rounded border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2 py-1.5 text-[11px] text-[var(--ui-accent)]">
+          <p className="flex items-center gap-1.5 rounded border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2 py-1.5 text-[11px] text-[var(--ui-accent-text)]">
             {localFile.status === 'dirty' ? (
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
             ) : (
@@ -197,7 +197,7 @@ export default function VariantsPanel({
               type="button"
               onClick={() => localFile.save(markdown)}
               disabled={localFile.busy}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-2 py-1.5 text-[11px] font-medium text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-2 py-1.5 text-[11px] font-medium text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-50"
             >
               <Save className="w-3 h-3" /> {t.localFileSave}
             </button>
@@ -217,7 +217,7 @@ export default function VariantsPanel({
           type="button"
           onClick={localFile.link}
           disabled={localFile.busy}
-          className="flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-[11px] font-medium text-[var(--ui-text-secondary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)] disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-[11px] font-medium text-[var(--ui-text-secondary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)] disabled:opacity-50"
         >
           <FolderOpen className="w-3.5 h-3.5" /> {t.localFileLink}
         </button>
@@ -230,7 +230,7 @@ export default function VariantsPanel({
   return (
     <div className="h-full space-y-4 overflow-y-auto border-l border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] p-4 text-[var(--ui-text-secondary)] no-print">
       <div className="flex items-center gap-2 border-b border-[var(--ui-border-primary)] pb-3">
-        <GitBranch className="w-5 h-5 text-[var(--ui-accent)]" />
+        <GitBranch className="w-5 h-5 text-[var(--ui-accent-text)]" />
         <h2 className="text-sm font-semibold text-[var(--ui-text-primary)]">{t.variantsTitle}</h2>
       </div>
 
@@ -289,7 +289,7 @@ export default function VariantsPanel({
         <button
           type="button"
           onClick={() => onSaveCurrent(activeVariantId)}
-          className="flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-[11px] text-[var(--ui-text-secondary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+          className="flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-[11px] text-[var(--ui-text-secondary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)]"
         >
           <ArrowLeftRight className="w-3.5 h-3.5" /> {t.variantsSaveCurrent}
         </button>

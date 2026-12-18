@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useModalFocus from '../hooks/useModalFocus';
 import {
   Search,
   Printer,
@@ -35,12 +36,14 @@ export default function CommandPalette({ open, onClose, actions, t, isDemo = fal
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  useModalFocus({ open, containerRef: dialogRef, onClose, initialFocusRef: inputRef });
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
 
@@ -261,8 +264,6 @@ export default function CommandPalette({ open, onClose, actions, t, isDemo = fal
     } else if (event.key === 'Enter') {
       event.preventDefault();
       run(filtered[active]);
-    } else if (event.key === 'Escape') {
-      onClose();
     }
   };
 
@@ -271,15 +272,23 @@ export default function CommandPalette({ open, onClose, actions, t, isDemo = fal
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-20 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-20 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.cmdTitle}
         className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl"
       >
         <div className="flex items-center gap-3 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)] px-4 py-3.5">
-          <Search className="w-4 h-4 shrink-0 text-[var(--ui-accent)]" />
+          <Search className="w-4 h-4 shrink-0 text-[var(--ui-accent-text)]" />
           <input
             ref={inputRef}
             type="text"
@@ -314,7 +323,7 @@ export default function CommandPalette({ open, onClose, actions, t, isDemo = fal
                   onMouseEnter={() => setSelectedIndex(index)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
                     isSelected
-                      ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]'
+                      ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]'
                       : 'text-[var(--ui-text-primary)] hover:bg-[var(--ui-bg-card-hover)]'
                   }`}
                 >
@@ -326,7 +335,7 @@ export default function CommandPalette({ open, onClose, actions, t, isDemo = fal
                     <span className="rounded border border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--ui-text-tertiary)]">
                       {item.category}
                     </span>
-                    {isSelected && <ArrowRight className="w-3 h-3 text-[var(--ui-accent)]" />}
+                    {isSelected && <ArrowRight className="w-3 h-3 text-[var(--ui-accent-text)]" />}
                   </span>
                 </button>
               );

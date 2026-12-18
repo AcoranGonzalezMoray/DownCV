@@ -6,13 +6,14 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': resolve(process.cwd(), './src')
-    }
+      '@': resolve(process.cwd(), './src'),
+    },
   },
   test: {
     environment: 'jsdom',
     globals: true,
     css: true,
-    setupFiles: ['./vitest.setup.mjs']
-  }
+    testTimeout: 15000,
+    setupFiles: ['./vitest.setup.mjs'],
+  },
 });

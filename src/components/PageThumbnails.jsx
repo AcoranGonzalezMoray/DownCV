@@ -83,7 +83,7 @@ function ThumbnailPage({ blocks, active, index, total, label, onSelect }) {
         </svg>
         <span
           className={`font-mono text-[10px] leading-none transition ${
-            active ? 'text-[var(--ui-accent)]' : 'text-[var(--ui-text-muted)]'
+            active ? 'text-[var(--ui-accent-text)]' : 'text-[var(--ui-text-muted)]'
           }`}
         >
           {index + 1}

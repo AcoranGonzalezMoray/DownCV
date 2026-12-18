@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sparkles, X, Loader2, ArrowRight } from 'lucide-react';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function AiRewritePopover({
   anchor,
@@ -14,17 +15,10 @@ export default function AiRewritePopover({
 }) {
   const [position, setPosition] = useState(null);
   const dragRef = useRef(null);
+  const panelRef = useRef(null);
   const shown = position || anchor;
 
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useModalFocus({ open: true, containerRef: panelRef, onClose });
 
   const startDrag = (event) => {
     if (event.button !== 0 || event.target.closest?.('button')) {
@@ -59,6 +53,7 @@ export default function AiRewritePopover({
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="false"
       aria-label={t.aiRewriteTitle}
@@ -73,7 +68,7 @@ export default function AiRewritePopover({
         title={t.aiRewriteTitle}
         className="flex items-center gap-2 px-3 py-2 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] cursor-grab active:cursor-grabbing select-none touch-none"
       >
-        <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent)] pointer-events-none" />
+        <Sparkles className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent-text)] pointer-events-none" />
         <h3 className="flex-1 truncate text-xs font-semibold text-[var(--ui-text-primary)] pointer-events-none">
           {t.aiRewriteTitle}
         </h3>
@@ -104,7 +99,7 @@ export default function AiRewritePopover({
             className="group flex w-full items-start justify-between gap-2 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)] px-2.5 py-2 text-left text-[11px] leading-relaxed text-[var(--ui-text-primary)] transition hover:border-[var(--ui-accent)]/60 hover:bg-[var(--ui-accent-muted)]"
           >
             <span className="min-w-0 flex-1">{option}</span>
-            <ArrowRight className="mt-0.5 w-3.5 h-3.5 shrink-0 text-[var(--ui-text-muted)] transition group-hover:translate-x-px group-hover:text-[var(--ui-accent)]" />
+            <ArrowRight className="mt-0.5 w-3.5 h-3.5 shrink-0 text-[var(--ui-text-muted)] transition group-hover:translate-x-px group-hover:text-[var(--ui-accent-text)]" />
           </button>
         ))}
 
@@ -122,7 +117,7 @@ export default function AiRewritePopover({
           type="button"
           onClick={onGenerate}
           disabled={loading}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent-muted)] disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent-muted)] disabled:opacity-50"
         >
           {loading ? (
             <>

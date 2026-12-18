@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, FileText, Printer, AlertTriangle, X, Briefcase } from 'lucide-react';
+import useModalFocus from '../hooks/useModalFocus';
 import {
   buildCoverLetter,
   coverLetterPlaceholders,
@@ -23,6 +24,8 @@ export default function CoverLetterModal({
   const [letter, setLetter] = useState('');
   const [generated, setGenerated] = useState('');
   const [notice, setNotice] = useState(null);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose });
 
   const jobDescription = job?.jobDescription || '';
   const jobMatch = job?.jobMatch || null;
@@ -37,19 +40,6 @@ export default function CoverLetterModal({
       setNotice(null);
     }
   }, [open]);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   const placeholders = useMemo(() => coverLetterPlaceholders(letter), [letter]);
 
@@ -104,13 +94,14 @@ export default function CoverLetterModal({
     <div className="fixed inset-0 z-[100] no-print flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.letterTitle}
         className="relative w-full max-w-2xl rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start gap-2">
-          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]">
+          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]">
             <FileText className="w-4 h-4" />
           </span>
           <div className="flex-1">
@@ -130,7 +121,7 @@ export default function CoverLetterModal({
         </div>
 
         {jobDescription && (
-          <p className="flex items-start gap-2 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--ui-accent)]">
+          <p className="flex items-start gap-2 rounded-lg border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--ui-accent-text)]">
             <Briefcase className="mt-px w-3.5 h-3.5 shrink-0" />
             <span>{t.letterFromJob}</span>
           </p>

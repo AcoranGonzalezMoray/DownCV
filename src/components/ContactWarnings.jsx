@@ -235,7 +235,7 @@ export default function ContactWarnings({ markdown, t, open: openProp, onOpenCha
                             type="button"
                             onClick={() => setPreview(isOpen ? null : item)}
                             title={t.contactOpenPage}
-                            className={`p-1 rounded border transition shrink-0 ${isOpen ? 'border-[var(--ui-accent)] text-[var(--ui-accent)]' : 'border-[var(--ui-border-primary)] text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'}`}
+                            className={`p-1 rounded border transition shrink-0 ${isOpen ? 'border-[var(--ui-accent)] text-[var(--ui-accent-text)]' : 'border-[var(--ui-border-primary)] text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'}`}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
@@ -243,7 +243,7 @@ export default function ContactWarnings({ markdown, t, open: openProp, onOpenCha
                         <button
                           type="button"
                           onClick={() => markAndReset(item.id)}
-                          className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-medium border border-[var(--ui-accent)]/40 text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/10 shrink-0"
+                          className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-medium border border-[var(--ui-accent)]/40 text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/10 shrink-0"
                         >
                           <Check className="w-3 h-3" /> {t.contactVerify}
                         </button>
@@ -289,7 +289,7 @@ export default function ContactWarnings({ markdown, t, open: openProp, onOpenCha
                           href={hrefOf(item)}
                           target="_blank"
                           rel="noreferrer noopener"
-                          className="flex items-center gap-1 text-[var(--ui-accent)] hover:underline shrink-0"
+                          className="flex items-center gap-1 text-[var(--ui-accent-text)] hover:underline shrink-0"
                         >
                           {t.contactOpenExternal} <ExternalLink className="w-3 h-3" />
                         </a>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useModalFocus from '../hooks/useModalFocus';
 import {
   AlertTriangle,
   Check,
@@ -71,7 +72,7 @@ const labelClass =
 const buttonClass =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ui-border-primary)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-secondary)] transition hover:border-[var(--ui-accent)]/50 hover:text-[var(--ui-text-primary)] disabled:opacity-50';
 const primaryButtonClass =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-50';
 
 function errorText(error, t) {
   switch (error) {
@@ -417,7 +418,7 @@ function RuleEditor({ editor, editorLang, setEditorLang, onChange, onSave, onCan
       </div>
 
       <div className="flex items-start gap-2 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--ui-text-tertiary)]">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ui-accent)]" />
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ui-accent-text)]" />
         <span>
           <span className="font-semibold text-[var(--ui-text-secondary)]">
             {t.atsRulesExampleLabel}:
@@ -518,19 +519,8 @@ export default function AtsRulesModal({ open, onClose, t, lang, groups = [], set
   const [importPreview, setImportPreview] = useState(null);
   const importRef = useRef(null);
   const noticeSeq = useRef(0);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose });
 
   useEffect(() => {
     if (!open) {
@@ -725,6 +715,7 @@ export default function AtsRulesModal({ open, onClose, t, lang, groups = [], set
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[100] no-print flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -736,7 +727,7 @@ export default function AtsRulesModal({ open, onClose, t, lang, groups = [], set
         <header className="flex items-center justify-between gap-3 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] px-4 py-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)]">
-              <ShieldCheck className="w-4 h-4 text-[var(--ui-accent)]" />
+              <ShieldCheck className="w-4 h-4 text-[var(--ui-accent-text)]" />
             </div>
             <div className="min-w-0">
               <h2
@@ -882,7 +873,7 @@ export default function AtsRulesModal({ open, onClose, t, lang, groups = [], set
               {importPreview && (
                 <div className="rounded-xl border border-[var(--ui-accent)]/40 bg-[var(--ui-bg-primary)] p-3 space-y-2">
                   <div className="flex items-start gap-2">
-                    <FileJson className="w-4 h-4 mt-0.5 shrink-0 text-[var(--ui-accent)]" />
+                    <FileJson className="w-4 h-4 mt-0.5 shrink-0 text-[var(--ui-accent-text)]" />
                     <div className="min-w-0 text-[11px]">
                       <p className="font-semibold text-[var(--ui-text-primary)]">
                         {t.atsRulesImportReady.replace('{n}', String(importPreview.groups.length))}

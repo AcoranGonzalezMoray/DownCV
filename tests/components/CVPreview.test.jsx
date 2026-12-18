@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
-import { render, screen, cleanup, act, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react';
 import CVPreview from '../../src/components/CVPreview';
 import { scanContacts } from '../../src/utils/contactScan';
 import { translations } from '../../src/data/translations';
@@ -23,7 +23,7 @@ const styles = {
 const MD =
   '# Ana Gomez\n\n[linkedin.com/in/ana](https://linkedin.com) and [my site](https://ana.dev)';
 
-const noop = () => { };
+const noop = () => {};
 const renderPreview = (markdown = MD) =>
   render(
     <CVPreview
@@ -353,7 +353,9 @@ describe('CVPreview reordering sections', () => {
     const setMarkdown = renderWithSetter(THREE_SECTIONS);
     fireEvent.click(screen.getByRole('button', { name: /reorder sections/i }));
 
-    const [experience, education, projects] = document.querySelectorAll('.cv-pages h3.cv-section-title');
+    const [experience, education, projects] = document.querySelectorAll(
+      '.cv-pages h3.cv-section-title',
+    );
     drag(experience, education);
     expect(setMarkdown).toHaveBeenCalledTimes(1);
 
@@ -371,10 +373,46 @@ describe('CVPreview reordering sections', () => {
     fireEvent.keyDown(experience, { key: 'ArrowDown' });
     expect(setMarkdown).not.toHaveBeenCalled();
   });
+
+  it('offers explicit up and down buttons, disabled at the ends of the list', () => {
+    renderWithSetter(TWO_SECTIONS);
+    fireEvent.click(screen.getByRole('button', { name: /reorder sections/i }));
+
+    const up = screen.getAllByRole('button', { name: /move section up/i });
+    const down = screen.getAllByRole('button', { name: /move section down/i });
+    expect(up).toHaveLength(2);
+    expect(down).toHaveLength(2);
+    expect(up[0].disabled).toBe(true);
+    expect(up[1].disabled).toBe(false);
+    expect(down[0].disabled).toBe(false);
+    expect(down[1].disabled).toBe(true);
+  });
+
+  it('moves a section with the buttons and keeps focus inside the moved control', async () => {
+    const THREE = `# Ana Gomez\n\n## EXPERIENCIA\n\nExp content\n\n## EDUCACIÓN\n\nEdu content\n\n## PROYECTOS\n\nProj content\n`;
+    const setMarkdown = renderWithSetter(THREE);
+    fireEvent.click(screen.getByRole('button', { name: /reorder sections/i }));
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `${translations.en.reorderMoveDown}: EXPERIENCIA`,
+      }),
+    );
+    expect(setMarkdown).toHaveBeenCalledTimes(1);
+    const next = setMarkdown.mock.calls[0][0];
+    expect(next.indexOf('## EDUCACIÓN')).toBeLessThan(next.indexOf('## EXPERIENCIA'));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', {
+          name: `${translations.en.reorderMoveDown}: EDUCACIÓN`,
+        }),
+      ),
+    );
+  });
 });
 
 describe('CVPreview fits the sheet to the space it is given', () => {
-
   const stubPane = (width) => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function getWidth() {
       return this.classList?.contains('cv-paper-container') ? width : 0;
@@ -417,7 +455,6 @@ describe('CVPreview fits the sheet to the space it is given', () => {
 });
 
 describe('CVPreview zoom of the page', () => {
-
   const stubPane = (width) => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function getWidth() {
       return this.classList?.contains('cv-paper-container') ? width : 0;
@@ -558,7 +595,6 @@ describe('CVPreview spacer measurement', () => {
 });
 
 describe('CVPreview page navigation', () => {
-
   const LONG_CV = `# Ana Gomez\n\n${Array.from(
     { length: 30 },
     (_, i) => `### Empresa ${i}\n\n- Logro ${i} con una cifra del ${i}0%\n`,
@@ -590,7 +626,6 @@ describe('CVPreview page navigation', () => {
       right: 794,
     });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBox() {
-
       if (this.classList?.contains('cv-paper-measure')) {
         return box(-100000);
       }
@@ -599,7 +634,6 @@ describe('CVPreview page navigation', () => {
       }
       const frame = this.closest?.('.cv-page');
       if (frame) {
-
         const container = document.querySelector('.cv-paper-container');
         return box((Number(frame.dataset.page) - 1) * (SHEET + DESK) - (container?.scrollTop || 0));
       }
@@ -653,7 +687,6 @@ describe('CVPreview page navigation', () => {
   });
 
   it('still lands on the right sheet when the pane is already scrolled', async () => {
-
     await renderStacked();
     const { container, sheet } = stubPane();
     container.scrollTop = 1000;
@@ -707,7 +740,6 @@ describe('CVPreview the gesture follows the size of the page', () => {
   });
 
   it('opens selecting text on an ordinary screen, page taller than the pane', () => {
-
     stubRealScreen();
     renderPreview();
 
@@ -812,7 +844,6 @@ describe('CVPreview the magnifiers stay pinned while reading', () => {
 });
 
 describe('CVPreview drag of the page', () => {
-
   const stubPane = (width, overflow = {}) => {
     const sizes = {
       scrollWidth: width,
@@ -877,7 +908,6 @@ describe('CVPreview drag of the page', () => {
   });
 
   it('does not move a page that has not been zoomed, because the drag is a selection', () => {
-
     stubPane(500, { scrollWidth: 2000, scrollHeight: 400 });
     renderPreview();
 
@@ -1063,7 +1093,7 @@ describe('CVPreview keeps every section when entries wrap their blocks', () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
 
-const drawn = Array.from(document.querySelectorAll('.cv-pages .cv-page'))
+    const drawn = Array.from(document.querySelectorAll('.cv-pages .cv-page'))
       .map((page) => page.textContent)
       .join(' ');
 
@@ -1077,6 +1107,6 @@ const drawn = Array.from(document.querySelectorAll('.cv-pages .cv-page'))
     }
     expect(drawn).toContain('Universidad Politécnica de Madrid');
     expect(drawn).toContain('Scrum Master Certified');
-expect(document.querySelectorAll('.cv-pages .cv-page').length).toBeGreaterThan(1);
+    expect(document.querySelectorAll('.cv-pages .cv-page').length).toBeGreaterThan(1);
   });
 });

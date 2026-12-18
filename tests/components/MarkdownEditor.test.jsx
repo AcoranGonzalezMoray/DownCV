@@ -59,7 +59,14 @@ describe('MarkdownEditor insert buttons', () => {
 
   it('names the buttons in the language of the interface', () => {
     renderEditor('es');
-    for (const label of ['Perfil', 'Resumen', 'Experiencia', 'Educación', 'Habilidades', 'Certificación']) {
+    for (const label of [
+      'Perfil',
+      'Resumen',
+      'Experiencia',
+      'Educación',
+      'Habilidades',
+      'Certificación',
+    ]) {
       expect(screen.getByRole('button', { name: new RegExp(`${label}$`) })).toBeTruthy();
     }
   });
@@ -72,7 +79,10 @@ describe('MarkdownEditor insert buttons', () => {
   });
 
   it('writes the profile at the top of the CV', () => {
-    const { setMarkdown } = renderEditor('en', '# Ana Gomez\n\n## WORK EXPERIENCE\n\n- Did things\n');
+    const { setMarkdown } = renderEditor(
+      'en',
+      '# Ana Gomez\n\n## WORK EXPERIENCE\n\n- Did things\n',
+    );
     click('Profile');
     const next = setMarkdown.mock.calls.at(-1)[0];
     expect(next.startsWith('# Ana Gomez')).toBe(true);
@@ -81,7 +91,10 @@ describe('MarkdownEditor insert buttons', () => {
   });
 
   it('writes the summary before the other sections', () => {
-    const { setMarkdown } = renderEditor('en', '# Ana Gomez\n\n## WORK EXPERIENCE\n\n- Did things\n');
+    const { setMarkdown } = renderEditor(
+      'en',
+      '# Ana Gomez\n\n## WORK EXPERIENCE\n\n- Did things\n',
+    );
     click('Summary');
     const next = setMarkdown.mock.calls.at(-1)[0];
     expect(next.indexOf('## PROFESSIONAL SUMMARY')).toBeLessThan(
@@ -580,6 +593,13 @@ describe('MarkdownEditor copy, download and upload', () => {
     const input = container.querySelector('input[type="file"]');
     fireEvent.change(input, { target: { files: [] } });
     expect(screen.getByRole('textbox').value).toBe(SKILLS_CV);
+  });
+
+  it('names the icon-only file buttons, not just their tooltips', () => {
+    render(<StatefulEditor initial={SKILLS_CV} />);
+    for (const name of ['Copy Markdown', 'Download .md file', 'Import .md file', 'Open CV...']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
   });
 });
 

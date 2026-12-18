@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, ArrowLeft, ArrowRight, MapPinned } from 'lucide-react';
 import { placePopover } from '../utils/popoverPlacement';
+import useMediaQuery from '../hooks/useMediaQuery';
+import useModalFocus from '../hooks/useModalFocus';
 
 export function buildTourSteps(t) {
   return [
@@ -42,7 +44,11 @@ export function buildTourSteps(t) {
 export default function AppTour({ open, t, onDone }) {
   const [index, setIndex] = useState(0);
   const [frame, setFrame] = useState(null);
+  const dialogRef = useRef(null);
   const steps = useMemo(() => buildTourSteps(t), [t]);
+  const narrowScreen = useMediaQuery('(max-width: 639px)');
+  const compact = narrowScreen || (typeof window !== 'undefined' && window.innerWidth < 640);
+  useModalFocus({ open: Boolean(open), containerRef: dialogRef, onClose: onDone });
 
   useEffect(() => {
     if (open) {
@@ -70,6 +76,7 @@ export default function AppTour({ open, t, onDone }) {
       setIndex(current);
       return undefined;
     }
+    let frameId = 0;
     const measure = () => {
       const element = steps[current].target ? document.querySelector(steps[current].target) : null;
       const rect = element?.getBoundingClientRect?.();
@@ -86,27 +93,24 @@ export default function AppTour({ open, t, onDone }) {
           : null,
       );
     };
+    const scheduleMeasure = () => {
+      if (frameId) {
+        return;
+      }
+      frameId = requestAnimationFrame(() => {
+        frameId = 0;
+        measure();
+      });
+    };
     measure();
-    window.addEventListener('resize', measure);
-    document.addEventListener('scroll', measure, true);
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    document.addEventListener('scroll', scheduleMeasure, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', measure);
-      document.removeEventListener('scroll', measure, true);
+      cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', scheduleMeasure);
+      document.removeEventListener('scroll', scheduleMeasure, true);
     };
   }, [open, index, steps, onDone]);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onDone();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onDone]);
 
   if (!open) {
     return null;
@@ -114,16 +118,18 @@ export default function AppTour({ open, t, onDone }) {
 
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 440;
+  const cardWidth = Math.max(0, Math.min(440, viewportWidth - 16));
   const card = frame
     ? placePopover({
         rect: frame,
-        viewportWidth: window.innerWidth,
+        viewportWidth,
         viewportHeight: window.innerHeight,
-        popoverWidth: 440,
+        popoverWidth: cardWidth,
       })
     : {
         top: Math.max(8, window.innerHeight / 2 - 160),
-        left: Math.max(8, window.innerWidth / 2 - 220),
+        left: Math.max(8, (viewportWidth - cardWidth) / 2),
       };
 
   return (
@@ -142,14 +148,15 @@ export default function AppTour({ open, t, onDone }) {
         />
       )}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={step.title}
-        style={{ top: card.top, left: card.left }}
-        className="fixed z-[131] w-[440px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl overflow-hidden"
+        style={{ top: card.top, left: card.left, width: cardWidth }}
+        className={`fixed z-[131] ${compact ? 'w-[calc(100vw-1rem)]' : 'w-[440px]'} max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl overflow-hidden`}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)]">
-          <MapPinned className="w-4 h-4 shrink-0 text-[var(--ui-accent)]" />
+          <MapPinned className="w-4 h-4 shrink-0 text-[var(--ui-accent-text)]" />
           <h3 className="flex-1 truncate text-sm font-semibold text-[var(--ui-text-primary)]">
             {step.title}
           </h3>
