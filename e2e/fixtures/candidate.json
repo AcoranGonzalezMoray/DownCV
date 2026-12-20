@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json",
+  "basics": {
+    "name": "Noah JSON",
+    "label": "Platform Engineer",
+    "email": "noah.json@example.com",
+    "phone": "+1 555 010 5050",
+    "url": "https://noah.example.com",
+    "summary": "Platform engineer focused on reliable developer tooling.",
+    "location": {
+      "city": "Austin",
+      "countryCode": "US"
+    },
+    "profiles": [
+      {
+        "network": "LinkedIn",
+        "url": "https://linkedin.com/in/noah-json"
+      }
+    ]
+  },
+  "work": [
+    {
+      "name": "Acme JSON",
+      "position": "Platform Engineer",
+      "startDate": "2020",
+      "endDate": "2026",
+      "highlights": [
+        "Cut deploy time by 45%.",
+        "Built a self-service platform for 120 engineers."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "State University",
+      "studyType": "BSc",
+      "area": "Computer Science",
+      "startDate": "2015",
+      "endDate": "2019"
+    }
+  ],
+  "skills": [
+    {
+      "name": "Platform",
+      "keywords": [
+        "Kubernetes",
+        "Terraform",
+        "Go"
+      ]
+    }
+  ]
+}

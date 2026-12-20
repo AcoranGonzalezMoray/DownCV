@@ -10,13 +10,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint src tests --max-warnings 0",
+    "lint": "eslint src tests e2e --max-warnings 0",
     "lint:fix": "eslint src --fix",
-    "format": "prettier --write \"src/**/*.{js,jsx,css}\"",
-    "format:check": "prettier --check \"src/**/*.{js,jsx,css}\"",
+    "format": "prettier --write \"src/**/*.{js,jsx,css}\" \"e2e/**/*.js\" \"playwright.config.js\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,css}\" \"e2e/**/*.js\" \"playwright.config.js\"",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:install": "playwright install chromium",
+    "test:all": "npm run test:run && npm run test:e2e",
     "docker:up": "node scripts/docker-up.mjs"
   },
   "dependencies": {
@@ -39,6 +43,7 @@
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "latest",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.0.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
