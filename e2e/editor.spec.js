@@ -105,6 +105,35 @@ test.describe('Editor, persistence and preview', () => {
     await expect(page.getByText('E2E Draft', { exact: true })).toBeVisible();
   });
 
+  test('saves the default draft with Ctrl+S and reopens it after reload', async ({ page }) => {
+    await setMarkdown(page, SIMPLE_MARKDOWN);
+    await editor(page).focus();
+    await page.keyboard.press('Control+s');
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const drafts = JSON.parse(localStorage.getItem('downcv_drafts') || '[]');
+          return drafts.length === 1 ? drafts[0].name : null;
+        }),
+      )
+      .toBe('My ATS CV');
+    await expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('downcv_drafts') || '[]')[0]?.markdown),
+      )
+      .toBe(SIMPLE_MARKDOWN);
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('.cv-page .cv-paper').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Open CV...', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Open CV...' });
+    await menu.getByRole('menuitem', { name: /My ATS CV/ }).click();
+    await expect(editor(page)).toHaveValue(SIMPLE_MARKDOWN);
+    await expect(page.getByText('My ATS CV', { exact: true })).toBeVisible();
+  });
+
   test('reorders sections from the preview toolbar and updates the Markdown', async ({ page }) => {
     await setMarkdown(page, REORDER_MARKDOWN);
 
