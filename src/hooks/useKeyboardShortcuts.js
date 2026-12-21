@@ -1,4 +1,18 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
+
+export function isEditableTarget(target) {
+  if (!target || typeof target !== 'object') {
+    return false;
+  }
+  const tag = String(target.tagName || '').toLowerCase();
+  return (
+    tag === 'input' ||
+    tag === 'textarea' ||
+    tag === 'select' ||
+    target.isContentEditable === true ||
+    target.getAttribute?.('role') === 'textbox'
+  );
+}
 
 export default function useKeyboardShortcuts({
   onSave,
@@ -9,44 +23,66 @@ export default function useKeyboardShortcuts({
   onSearch,
   onUndo,
   onRedo,
+  formatScoped = false,
 }) {
-  const handler = useCallback(
-    (e) => {
-      const isCtrl = e.ctrlKey || e.metaKey;
-      const isCmdOrCtrl = isCtrl || e.key === '/';
+  const handlersRef = useRef({});
+  handlersRef.current = {
+    onSave,
+    onBold,
+    onItalic,
+    onCommandPalette,
+    onPrint,
+    onSearch,
+    onUndo,
+    onRedo,
+    formatScoped,
+  };
 
-      if (isCmdOrCtrl && e.key === 's') {
+  const handler = useCallback((e) => {
+    const handlers = handlersRef.current;
+    const isCtrl = e.ctrlKey || e.metaKey;
+    const key = String(e.key || '').toLowerCase();
+    const target = e.target;
+    const editable = isEditableTarget(target);
+    const allowedFormat =
+      !handlers.formatScoped ||
+      (target && String(target.tagName || '').toLowerCase() === 'textarea');
+
+    if (isCtrl && !e.altKey) {
+      if (key === 's') {
         e.preventDefault();
-        onSave?.();
-      } else if (isCmdOrCtrl && e.key === 'z') {
+        handlers.onSave?.();
+      } else if (key === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
-          onRedo?.();
+          handlers.onRedo?.();
         } else {
-          onUndo?.();
+          handlers.onUndo?.();
         }
-      } else if (isCmdOrCtrl && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) {
+      } else if (key === 'y' || (e.shiftKey && key === 'z')) {
         e.preventDefault();
-        onRedo?.();
-      } else if (isCmdOrCtrl && e.key === 'b') {
+        handlers.onRedo?.();
+      } else if (key === 'b' && allowedFormat) {
         e.preventDefault();
-        onBold?.();
-      } else if (isCmdOrCtrl && e.key === 'i') {
+        handlers.onBold?.();
+      } else if (key === 'i' && allowedFormat) {
         e.preventDefault();
-        onItalic?.();
-      } else if (isCmdOrCtrl && e.key === 'k') {
+        handlers.onItalic?.();
+      } else if (key === 'k' && !e.altKey && !e.shiftKey) {
         e.preventDefault();
-        onCommandPalette?.();
-      } else if (isCmdOrCtrl && e.key === 'p') {
+        handlers.onCommandPalette?.();
+      } else if (key === 'p' && !e.shiftKey) {
         e.preventDefault();
-        onPrint?.();
-      } else if (e.key === '/') {
-        e.preventDefault();
-        onSearch?.();
+        handlers.onPrint?.();
       }
-    },
-    [onSave, onBold, onItalic, onCommandPalette, onPrint, onSearch, onUndo, onRedo],
-  );
+      return;
+    }
+
+    if (e.key === '/' && !editable && !e.altKey && !e.repeat) {
+      e.preventDefault();
+      handlers.onSearch?.();
+    }
+  }, []);
 
   useEffect(() => {
     window.addEventListener('keydown', handler);

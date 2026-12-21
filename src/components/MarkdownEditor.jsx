@@ -28,6 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
+import useModalFocus from '../hooks/useModalFocus';
 import { applyInlineFormat } from '../utils/markdownFormat';
 import { insertSection } from '../utils/insertSection';
 import { snippet } from '../data/snippets';
@@ -66,12 +67,15 @@ export default function MarkdownEditor({
   highlightRange = null,
   onScrollRatio = null,
   onCursorOffset = null,
+  documentVersion = 0,
 }) {
   const fileInputRef = React.useRef(null);
   const textareaRef = React.useRef(null);
   const searchInputRef = React.useRef(null);
   const backdropRef = React.useRef(null);
   const pendingSelection = useRef(null);
+  const markdownRef = useRef(markdown);
+  markdownRef.current = markdown;
   const pendingScroll = useRef(null);
   const caretRef = useRef(null);
   const [copied, setCopied] = useState(false);
@@ -98,6 +102,13 @@ export default function MarkdownEditor({
   const [snippetNotice, setSnippetNotice] = useState(null);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
   const syncPausedUntil = useRef(0);
+  const saveModalRef = useRef(null);
+  const closeSaveModal = useCallback(() => setShowSaveModal(false), []);
+  useModalFocus({
+    open: showSaveModal,
+    containerRef: saveModalRef,
+    onClose: closeSaveModal,
+  });
 
   const previewHighlight = useMemo(() => {
     if (!highlightRange) {
@@ -191,30 +202,42 @@ export default function MarkdownEditor({
     return () => clearTimeout(timer);
   }, [snippetNotice]);
 
-  const scrollToMatch = useCallback(
-    (offset, length) => {
-      const textarea = textareaRef.current;
-      if (!textarea) {
-        return;
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setMatches([]);
+    setCurrentMatchIndex(0);
+  }, [setSearchOpen]);
+
+  const toggleSearch = useCallback(() => {
+    if (searchOpen) {
+      closeSearch();
+    } else {
+      setSearchOpen(true);
+    }
+  }, [closeSearch, searchOpen, setSearchOpen]);
+
+  const scrollToMatch = useCallback((offset, length) => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    textarea.setSelectionRange(offset, offset + length);
+    const ratio = ratioAtOffset(markdownRef.current, offset);
+    const scrollable = textarea.scrollHeight - textarea.clientHeight;
+    if (scrollable > 0) {
+      const targetScroll = Math.round(ratio * scrollable);
+      const currentScroll = textarea.scrollTop;
+      const viewHeight = textarea.clientHeight;
+      if (targetScroll < currentScroll || targetScroll > currentScroll + viewHeight - 60) {
+        textarea.scrollTop = Math.max(0, targetScroll - Math.round(viewHeight / 3));
       }
-      textarea.setSelectionRange(offset, offset + length);
-      const ratio = ratioAtOffset(markdown, offset);
-      const scrollable = textarea.scrollHeight - textarea.clientHeight;
-      if (scrollable > 0) {
-        const targetScroll = Math.round(ratio * scrollable);
-        const currentScroll = textarea.scrollTop;
-        const viewHeight = textarea.clientHeight;
-        if (targetScroll < currentScroll || targetScroll > currentScroll + viewHeight - 60) {
-          textarea.scrollTop = Math.max(0, targetScroll - Math.round(viewHeight / 3));
-        }
-      }
-      if (backdropRef.current) {
-        backdropRef.current.scrollTop = textarea.scrollTop;
-        backdropRef.current.scrollLeft = textarea.scrollLeft;
-      }
-    },
-    [markdown],
-  );
+    }
+    if (backdropRef.current) {
+      backdropRef.current.scrollTop = textarea.scrollTop;
+      backdropRef.current.scrollLeft = textarea.scrollLeft;
+    }
+  }, []);
 
   const goToMatch = useCallback(
     (index) => {
@@ -238,13 +261,29 @@ export default function MarkdownEditor({
   }, [goToMatch, currentMatchIndex]);
 
   useEffect(() => {
+    pendingSelection.current = null;
+    pendingScroll.current = null;
+    caretRef.current = null;
+    setCopied(false);
+    setShowSaveModal(false);
+    setConfirmDeleteId(null);
+    setLibraryOpen(false);
+    closeSearch();
+  }, [documentVersion, closeSearch]);
+
+  useEffect(() => {
+    if (!searchOpen) {
+      setMatches([]);
+      setCurrentMatchIndex(0);
+      return;
+    }
     if (!searchQuery.trim()) {
       setMatches([]);
       setCurrentMatchIndex(0);
       return;
     }
     const query = searchQuery.toLowerCase();
-    const text = markdown.toLowerCase();
+    const text = markdownRef.current.toLowerCase();
     const foundIndices = [];
     let pos = text.indexOf(query);
     while (pos !== -1) {
@@ -256,7 +295,7 @@ export default function MarkdownEditor({
     if (foundIndices.length > 0) {
       scrollToMatch(foundIndices[0], query.length);
     }
-  }, [searchQuery, markdown, scrollToMatch]);
+  }, [searchOpen, searchQuery, scrollToMatch]);
 
   const renderHighlights = () => {
     const ranges = [];
@@ -515,12 +554,26 @@ export default function MarkdownEditor({
       setLibraryMenuStyle(null);
       return undefined;
     }
+    let frame = 0;
+    const scheduleLibraryPlacement = () => {
+      if (frame) {
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        placeLibraryMenu();
+      });
+    };
     placeLibraryMenu();
-    window.addEventListener('resize', placeLibraryMenu);
-    window.addEventListener('scroll', placeLibraryMenu, true);
+    window.addEventListener('resize', scheduleLibraryPlacement, { passive: true });
+    window.addEventListener('scroll', scheduleLibraryPlacement, {
+      capture: true,
+      passive: true,
+    });
     return () => {
-      window.removeEventListener('resize', placeLibraryMenu);
-      window.removeEventListener('scroll', placeLibraryMenu, true);
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', scheduleLibraryPlacement);
+      window.removeEventListener('scroll', scheduleLibraryPlacement, true);
     };
   }, [libraryOpen, placeLibraryMenu]);
 
@@ -636,7 +689,8 @@ export default function MarkdownEditor({
   useKeyboardShortcuts({
     onBold: () => formatSelection('bold'),
     onItalic: () => formatSelection('italic'),
-    onSearch: () => setSearchOpen(!searchOpen),
+    onSearch: toggleSearch,
+    formatScoped: true,
   });
 
   useEffect(() => {
@@ -749,14 +803,20 @@ export default function MarkdownEditor({
     <div className="flex flex-col h-full bg-[var(--ui-bg-primary)] border-r border-[var(--ui-border-primary)] relative">
       {showSaveModal && (
         <div
+          ref={saveModalRef}
           role="dialog"
           aria-modal="true"
           aria-label={t.saveModalTitle}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeSaveModal();
+            }
+          }}
           className="fixed inset-0 z-50 bg-[var(--ui-bg-overlay)] backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="bg-[var(--ui-bg-card)] border border-[var(--ui-border-primary)] rounded-xl p-5 max-w-sm w-full shadow-2xl space-y-4">
             <h3 className="font-bold text-[var(--ui-text-primary)] text-sm flex items-center gap-2">
-              <Save className="w-4 h-4 text-[var(--ui-accent)]" /> {t.saveModalTitle}
+              <Save className="w-4 h-4 text-[var(--ui-accent-text)]" /> {t.saveModalTitle}
             </h3>
             <form onSubmit={handleConfirmSave} className="space-y-3">
               <div>
@@ -793,7 +853,7 @@ export default function MarkdownEditor({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowSaveModal(false)}
+                  onClick={closeSaveModal}
                   className="px-3 py-1.5 text-xs text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-tertiary)] hover:bg-[var(--ui-bg-card)] rounded transition"
                 >
                   {t.cancel}
@@ -812,7 +872,7 @@ export default function MarkdownEditor({
 
       <div className="p-3 bg-[var(--ui-bg-tertiary)] border-b border-[var(--ui-border-primary)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FileCode className="w-5 h-5 text-[var(--ui-accent)]" />
+          <FileCode className="w-5 h-5 text-[var(--ui-accent-text)]" />
           <span className="font-semibold text-[var(--ui-text-secondary)] text-sm truncate max-w-[120px] sm:max-w-[180px]">
             {currentDraftName || t.markdownEditor}
           </span>
@@ -822,11 +882,14 @@ export default function MarkdownEditor({
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
-            onClick={() => setSearchOpen(!searchOpen)}
+            onClick={toggleSearch}
+            aria-label={t.searchPlaceholder}
+            aria-expanded={searchOpen}
             className={`p-1.5 rounded border transition flex items-center gap-1 text-xs ${searchOpen ? 'bg-[var(--ui-accent)] text-[var(--ui-text-inverse)]' : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-card)] border-[var(--ui-border-primary)]'}`}
             title={t.searchPlaceholder}
           >
-            <Search className="w-4 h-4" /> <span className="hidden sm:inline">Search</span>
+            <Search className="w-4 h-4" />{' '}
+            <span className="hidden sm:inline">{t.searchPlaceholder}</span>
           </button>
           <div className="relative" ref={libraryRef}>
             <button
@@ -835,10 +898,11 @@ export default function MarkdownEditor({
               onClick={() => setLibraryOpen((value) => !value)}
               aria-haspopup="menu"
               aria-expanded={libraryOpen}
+              aria-label={t.openDraftOrSample}
               title={t.openDraftOrSample}
               className="flex items-center gap-1.5 bg-[var(--ui-bg-card)] hover:bg-[var(--ui-bg-tertiary)] text-xs font-medium text-[var(--ui-text-secondary)] py-1.5 px-2.5 rounded border border-[var(--ui-border-primary)] transition hover:border-[var(--ui-accent)]/50"
             >
-              <FolderOpen className="w-4 h-4 text-[var(--ui-accent)] shrink-0" />
+              <FolderOpen className="w-4 h-4 text-[var(--ui-accent-text)] shrink-0" />
               <span className="max-w-[120px] truncate">{t.openDraftOrSample}</span>
               {libraryOpen ? (
                 <ChevronUp className="w-3 h-3 shrink-0" />
@@ -889,7 +953,7 @@ export default function MarkdownEditor({
                                       type="button"
                                       autoFocus
                                       onClick={() => confirmDeleteDraft(item.draftId)}
-                                      className="px-2 py-1 text-[11px] font-semibold text-white bg-amber-500 hover:bg-amber-400 rounded transition"
+                                      className="px-2 py-1 text-[11px] font-semibold text-amber-950 bg-amber-500 hover:bg-amber-400 rounded transition"
                                     >
                                       {t.deleteDraft}
                                     </button>
@@ -905,7 +969,7 @@ export default function MarkdownEditor({
                                     onClick={() => pickFromLibrary(item.key)}
                                     className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 pr-9 text-left transition hover:bg-[var(--ui-accent-muted)] focus:outline-none focus:bg-[var(--ui-accent-muted)]"
                                   >
-                                    <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent)]" />
+                                    <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent-text)]" />
                                     <span className="min-w-0">
                                       <span className="block truncate text-xs font-medium text-[var(--ui-text-primary)]">
                                         {item.label}
@@ -950,7 +1014,7 @@ export default function MarkdownEditor({
             }`}
           >
             <Save
-              className={`w-4 h-4 ${isUnsaved ? 'text-amber-500' : 'text-[var(--ui-accent)]'}`}
+              className={`w-4 h-4 ${isUnsaved ? 'text-amber-500' : 'text-[var(--ui-accent-text)]'}`}
             />{' '}
             <span className="hidden sm:inline font-medium">{t.save}</span>
             {isUnsaved && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
@@ -968,21 +1032,24 @@ export default function MarkdownEditor({
           <button
             onClick={handleCopy}
             className="p-1.5 text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-card)] hover:bg-[var(--ui-bg-tertiary)] rounded border border-[var(--ui-border-primary)] transition"
-            title={copied ? 'Copied!' : 'Copy Markdown'}
+            title={copied ? t.copied : t.copyMarkdown}
+            aria-label={copied ? t.copied : t.copyMarkdown}
           >
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           </button>
           <button
             onClick={handleDownloadMD}
             className="p-1.5 text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-card)] hover:bg-[var(--ui-bg-tertiary)] rounded border border-[var(--ui-border-primary)] transition"
-            title="Download .md file"
+            title={t.downloadMd}
+            aria-label={t.downloadMd}
           >
             <Download className="w-4 h-4" />
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
             className="p-1.5 text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] bg-[var(--ui-bg-card)] hover:bg-[var(--ui-bg-tertiary)] rounded border border-[var(--ui-border-primary)] transition"
-            title="Import .md file"
+            title={t.importMd}
+            aria-label={t.importMd}
           >
             <Upload className="w-4 h-4" />
           </button>
@@ -999,7 +1066,7 @@ export default function MarkdownEditor({
       {searchOpen && (
         <div className="px-3 py-2 bg-[var(--ui-bg-tertiary)] border-b border-[var(--ui-border-accent)] flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 flex-1">
-            <Search className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[var(--ui-accent-text)] shrink-0" />
             <input
               ref={searchInputRef}
               type="text"
@@ -1035,8 +1102,8 @@ export default function MarkdownEditor({
               type="button"
               onClick={goToPrevMatch}
               disabled={matches.length === 0}
-              aria-label="Previous match"
-              title="Previous match (Shift+Enter)"
+              aria-label={t.previousMatch}
+              title={`${t.previousMatch} (Shift+Enter)`}
               className="p-1 text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] disabled:opacity-30 bg-[var(--ui-bg-card)] rounded border border-[var(--ui-border-primary)]"
             >
               <ChevronUp className="w-3.5 h-3.5" />
@@ -1045,8 +1112,8 @@ export default function MarkdownEditor({
               type="button"
               onClick={goToNextMatch}
               disabled={matches.length === 0}
-              aria-label="Next match"
-              title="Next match (Enter)"
+              aria-label={t.nextMatch}
+              title={`${t.nextMatch} (Enter)`}
               className="p-1 text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)] disabled:opacity-30 bg-[var(--ui-bg-card)] rounded border border-[var(--ui-border-primary)]"
             >
               <ChevronDown className="w-3.5 h-3.5" />
@@ -1058,7 +1125,8 @@ export default function MarkdownEditor({
                 setSearchQuery('');
                 textareaRef.current?.focus();
               }}
-              aria-label="Close search"
+              aria-label={t.closeSearch}
+              title={t.closeSearch}
               className="p-1 text-[var(--ui-text-muted)] hover:text-[var(--ui-text-primary)]"
             >
               <X className="w-3.5 h-3.5" />
@@ -1096,7 +1164,7 @@ export default function MarkdownEditor({
             data-testid="snippet-notice"
             className="absolute top-2 right-2 z-30 flex items-center gap-2 max-w-[90%] rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-lg px-2.5 py-1.5 text-xs text-[var(--ui-text-secondary)]"
           >
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent)]" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent-text)]" />
             <span className="truncate">
               {snippetNotice.kind === 'profile'
                 ? snippetNotice.merged
@@ -1161,11 +1229,11 @@ export default function MarkdownEditor({
           }}
           onSelect={rememberCaret}
           onScroll={(e) => {
-            reportScroll();
             if (backdropRef.current) {
               backdropRef.current.scrollTop = e.target.scrollTop;
               backdropRef.current.scrollLeft = e.target.scrollLeft;
             }
+            reportScroll();
           }}
           onBlur={(e) => {
             rememberCaret(e);
@@ -1191,7 +1259,7 @@ export default function MarkdownEditor({
         {suggestions.length > 0 && (
           <div className="absolute bottom-3 left-3 z-30 w-72 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl">
             <div className="flex items-center gap-2 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-tertiary)] px-3 py-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]">
                 <Link2 className="h-3 w-3" />
               </span>
               <span className="flex-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-secondary)]">

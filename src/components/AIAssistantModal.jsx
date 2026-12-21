@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sparkles, X, PlugZap, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import { callAIEndpoint } from '../utils/aiEnhancer';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function AIAssistantModal({ open, onClose, settings, onSettingsChange, lang }) {
   const [testState, setTestState] = useState({ status: 'idle', message: '' });
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose });
 
   if (!open) {
     return null;
@@ -40,13 +43,14 @@ export default function AIAssistantModal({ open, onClose, settings, onSettingsCh
     <div className="fixed inset-0 z-[100] no-print flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={es ? 'Asistente IA' : 'AI Assistant'}
         className="relative w-full max-w-md rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl p-4 space-y-4 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start gap-2">
-          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]">
+          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]">
             <Sparkles className="w-4 h-4" />
           </span>
           <div className="flex-1">

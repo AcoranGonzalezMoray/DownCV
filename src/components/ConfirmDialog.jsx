@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function ConfirmDialog({
   open,
@@ -12,18 +13,8 @@ export default function ConfirmDialog({
   onCancel,
   tone = 'warning',
 }) {
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onCancel();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onCancel]);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose: onCancel });
 
   if (!open) {
     return null;
@@ -33,6 +24,7 @@ export default function ConfirmDialog({
     <div className="fixed inset-0 z-[100] no-print flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onCancel} />
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
@@ -40,7 +32,7 @@ export default function ConfirmDialog({
       >
         <div className="flex items-start gap-2">
           <span
-            className={`p-1.5 rounded-lg shrink-0 ${tone === 'warning' ? 'bg-amber-500/15 text-amber-400' : 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]'}`}
+            className={`p-1.5 rounded-lg shrink-0 ${tone === 'warning' ? 'bg-amber-500/15 text-amber-400' : 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]'}`}
           >
             <AlertTriangle className="w-4 h-4" />
           </span>

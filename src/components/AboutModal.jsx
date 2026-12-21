@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { REPO_URL } from '../data/versionInfo';
 import { isDemoEnvironment, runningSha } from '../utils/versionCheck';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function AboutModal({
   open,
@@ -22,18 +23,8 @@ export default function AboutModal({
   isDemo = isDemoEnvironment(),
   repoUrl = REPO_URL,
 }) {
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const rootRef = useRef(null);
+  useModalFocus({ open, containerRef: rootRef, onClose });
 
   if (!open) {
     return null;
@@ -44,6 +35,7 @@ export default function AboutModal({
 
   return (
     <div
+      ref={rootRef}
       className="fixed inset-0 z-[100] no-print flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -89,7 +81,7 @@ export default function AboutModal({
         <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--ui-border-primary)] overflow-y-auto">
           {/* Columna 1: About */}
           <section className="p-5 sm:p-6 space-y-5">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--ui-accent)]">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--ui-accent-text)]">
               <Info className="h-4 w-4" />
               <span>{t.aboutTab}</span>
             </div>
@@ -157,7 +149,7 @@ export default function AboutModal({
                     </div>
                   </div>
                 </div>
-                <ExternalLink className="h-4 w-4 text-[var(--ui-text-tertiary)] group-hover:text-[var(--ui-accent)] transition shrink-0" />
+                <ExternalLink className="h-4 w-4 text-[var(--ui-text-tertiary)] group-hover:text-[var(--ui-accent-text)] transition shrink-0" />
               </a>
               <p className="text-[11px] text-[var(--ui-text-muted)] text-center sm:text-left">
                 {t.aboutLicense}
@@ -188,15 +180,15 @@ export default function AboutModal({
               </h3>
               <ul className="space-y-2.5 text-xs text-[var(--ui-text-secondary)]">
                 <li className="flex items-start gap-2.5">
-                  <HardDrive className="h-4 w-4 shrink-0 text-[var(--ui-accent)] mt-0.5" />
+                  <HardDrive className="h-4 w-4 shrink-0 text-[var(--ui-accent-text)] mt-0.5" />
                   <span className="leading-relaxed">{t.privacyStorageDesc}</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Cpu className="h-4 w-4 shrink-0 text-[var(--ui-accent)] mt-0.5" />
+                  <Cpu className="h-4 w-4 shrink-0 text-[var(--ui-accent-text)] mt-0.5" />
                   <span className="leading-relaxed">{t.privacyProcessingDesc}</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <EyeOff className="h-4 w-4 shrink-0 text-[var(--ui-accent)] mt-0.5" />
+                  <EyeOff className="h-4 w-4 shrink-0 text-[var(--ui-accent-text)] mt-0.5" />
                   <span className="leading-relaxed">{t.privacyNetworkDesc}</span>
                 </li>
               </ul>

@@ -1,12 +1,15 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import ATSAnalyzer from '../../src/components/ATSAnalyzer';
-import { evaluatePdf } from '../../src/utils/atsPdfEvaluation';
+import { evaluatePdf, evaluatePdfFile } from '../../src/utils/atsPdfEvaluation';
 import { fitToPages } from '../../src/utils/pdfBuilder';
-import { hashMarkdown } from '../../src/utils/atsPdfHistory';
+import { hashLayout, hashMarkdown } from '../../src/utils/atsPdfHistory';
 import { translations } from '../../src/data/translations';
 
-vi.mock('../../src/utils/atsPdfEvaluation', () => ({ evaluatePdf: vi.fn() }));
+vi.mock('../../src/utils/atsPdfEvaluation', () => ({
+  evaluatePdf: vi.fn(),
+  evaluatePdfFile: vi.fn(),
+}));
 vi.mock('../../src/utils/pdfBuilder', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, fitToPages: vi.fn() };
@@ -105,6 +108,7 @@ const clickEvaluate = () => {
 describe('ATSAnalyzer', () => {
   beforeEach(() => {
     vi.mocked(evaluatePdf).mockReset();
+    vi.mocked(evaluatePdfFile).mockReset();
     vi.mocked(fitToPages).mockReset();
   });
 
@@ -220,9 +224,9 @@ describe('ATSAnalyzer', () => {
 
     clickEvaluate();
     await waitFor(() => expect(evaluatePdf).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('button', { name: /last evaluation/i }).getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    expect(
+      screen.getByRole('button', { name: /last evaluation/i }).getAttribute('aria-expanded'),
+    ).toBe('false');
   });
 
   it('opens a history record and compares it with the previous one', async () => {
@@ -246,9 +250,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(state.history).toHaveLength(2));
 
     fireEvent.click(screen.getByRole('button', { name: /last evaluation/i }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: t.atsPdfCompare })).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: t.atsPdfCompare })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: t.atsPdfCompare }));
     expect(screen.getByText(new RegExp(t.atsPdfDiffAdded))).toBeTruthy();
   });
@@ -276,8 +278,10 @@ describe('ATSAnalyzer', () => {
     clickEvaluate();
     await waitFor(() => expect(state.history).toHaveLength(1));
 
-    const fixAll = await waitFor(() => screen.getByRole('button', { name: /\(2\)/ }));
-    expect(fixAll.textContent).toContain('(2)');
+    const fixAll = await waitFor(() =>
+      screen.getByRole('button', { name: /Fix all 2 safe issues/ }),
+    );
+    expect(fixAll.textContent).not.toContain('{n}');
     fireEvent.click(fixAll);
     await waitFor(() => expect(setMarkdown).toHaveBeenCalled());
     const fixed = setMarkdown.mock.calls.at(-1)[0];
@@ -297,9 +301,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(state.history).toHaveLength(1));
 
     await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) }),
-      ).toBeTruthy(),
+      expect(screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) })).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole('button', { name: new RegExp(t.atsPdfFitOnePage) }));
     await waitFor(() => expect(setStyles).toHaveBeenCalled());
@@ -367,7 +369,9 @@ describe('ATSAnalyzer', () => {
       .getAllByRole('listitem')
       .map((item) => Number(item.textContent.match(/-(\d+)/)[1]));
     expect(impacts).toEqual([...impacts].sort((a, b) => b - a));
-    expect(screen.getByRole('button', { name: new RegExp(translations.en.atsReportLabel) })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: new RegExp(translations.en.atsReportLabel) }),
+    ).toBeTruthy();
   });
 
   it('keeps tightening until the reader also lands on one page', async () => {
@@ -387,9 +391,7 @@ describe('ATSAnalyzer', () => {
     await waitFor(() => expect(vi.mocked(fitToPages).mock.calls.length).toBeGreaterThan(1));
     await waitFor(() => expect(fitToPages).toHaveBeenCalledTimes(4));
 
-    const scales = vi
-      .mocked(fitToPages)
-      .mock.calls.map(([, , options]) => options.maxScale);
+    const scales = vi.mocked(fitToPages).mock.calls.map(([, , options]) => options.maxScale);
     expect(scales[0]).toBe(1);
     scales.slice(1).forEach((scale) => expect(scale).toBeLessThan(1));
   });
@@ -439,7 +441,6 @@ describe('ATSAnalyzer', () => {
     expect(screen.queryByText(t.atsPdfFitImpossible)).toBe(null);
   });
 
-
   it('matches a job posting, honours the seniority and offers the letter', () => {
     const cv = '# Ana Gomez\n\nSenior Engineer with Kubernetes migration experience';
     const desc = 'Senior Engineer with Kubernetes and migration experience';
@@ -468,6 +469,44 @@ describe('ATSAnalyzer', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /last evaluation/i }));
     expect(screen.getByText(t.atsPdfStale)).toBeTruthy();
+  });
+
+  it('marks a record as stale when the layout changes', () => {
+    renderAnalyzer({
+      styles: { ...styles, fontSize: 18 },
+      history: [
+        {
+          ...evaluation({ layoutHash: hashLayout(styles) }),
+          id: '2026-01-01T00:00:00.000Z-layout',
+        },
+      ],
+    });
+    expect(screen.getByText(t.atsPdfLayoutStale)).toBeTruthy();
+  });
+
+  it('applies fixes in the CV language instead of the interface language', async () => {
+    vi.mocked(evaluatePdf).mockResolvedValue(evaluation({ cvLang: 'es' }));
+    const { setMarkdown, state } = renderAnalyzer();
+    clickEvaluate();
+    await waitFor(() => expect(state.history).toHaveLength(1));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add contact block' }));
+    await waitFor(() => expect(setMarkdown).toHaveBeenCalled());
+    const fixed = setMarkdown.mock.calls[0][0];
+    expect(fixed).toContain('email@ejemplo.com');
+    expect(fixed).not.toContain('email@example.com');
+  });
+
+  it('shows an import error when the PDF cannot be read', async () => {
+    vi.mocked(evaluatePdfFile).mockRejectedValue(new Error('pdf roto'));
+    renderAnalyzer();
+    const input = document.querySelector('input[type="file"]');
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'cv.pdf', { type: 'application/pdf' })] },
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('pdf roto');
   });
 
   it('draws the trend once there are two points', async () => {

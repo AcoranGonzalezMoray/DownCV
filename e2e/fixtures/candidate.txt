@@ -1,0 +1,14 @@
+Jane Doe
+Senior Frontend Engineer
+jane.doe@example.com | +1 555 010 2030
+
+PROFESSIONAL SUMMARY
+Frontend engineer with 6 years building accessible React applications.
+
+WORK EXPERIENCE
+Acme Corp - Senior Frontend Engineer
+- Built design systems used by 40 engineers.
+- Cut page load time by 35%.
+
+EDUCATION
+BSc Computer Science, State University

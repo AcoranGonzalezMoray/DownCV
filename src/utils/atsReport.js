@@ -3,41 +3,89 @@ import { exportFilename } from './exportName';
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ESCAPES[char]);
+const num = (value, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+const clampPercent = (value) => Math.max(0, Math.min(100, num(value)));
 
 const asciiEntities = (html) =>
-  html.replace(/[\u0080-\uffff]/g, (char) => `&#${char.codePointAt(0)};`);
+  html.replace(/[^\x00-\x7f]/gu, (char) => `&#${char.codePointAt(0)};`);
 
-const GRADE_TONE = {
-  A: 'text-emerald-400 border-emerald-500/40',
-  B: 'text-sky-400 border-sky-500/40',
-  C: 'text-amber-400 border-amber-500/40',
-  D: 'text-orange-400 border-orange-500/40',
-  F: 'text-red-400 border-red-500/40',
+const safeDate = (value) => {
+  const date = value ? new Date(value) : new Date();
+  return Number.isNaN(date.getTime()) ? new Date().toLocaleString() : date.toLocaleString();
 };
 
-const bar = (percent, tone) => `
-      <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-        <div class="h-full rounded-full ${tone}" style="width: ${Math.max(0, Math.min(100, percent))}%"></div>
-      </div>`;
+const GRADE_TONE = {
+  A: '#34d399',
+  B: '#38bdf8',
+  C: '#fbbf24',
+  D: '#fb923c',
+  F: '#f87171',
+};
 
-export function generateAtsReport(record, { dimensions = [], t, title = 'ATS report' } = {}) {
-  const checks = record?.checks || [];
-  const gaps = record?.gaps || [];
-  const max = record?.maxScore || 100;
-  const tone = GRADE_TONE[record?.grade] || GRADE_TONE.F;
+const STYLES = `
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #020617; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+  .wrap { max-width: 48rem; margin: 0 auto; padding: 3rem 1.5rem; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1.5rem; border-bottom: 1px solid #1e293b; padding-bottom: 1.5rem; }
+  h1 { margin: 0; color: #fff; font-size: 1.875rem; letter-spacing: -0.02em; }
+  .meta { margin: 0.25rem 0 0; color: #94a3b8; font-size: 0.875rem; }
+  .score { display: inline-flex; align-items: baseline; gap: 0.25rem; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.5rem 1rem; text-align: right; }
+  .score strong { font-size: 1.875rem; }
+  .score small { color: #94a3b8; font-family: ui-monospace, monospace; }
+  main { margin-top: 2rem; display: grid; gap: 2rem; }
+  h2 { margin: 0 0 0.5rem; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
+  .gaps h2 { color: #fbbf24; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .gaps li { color: #cbd5e1; font-size: 0.875rem; margin: 0.25rem 0; }
+  .gaps b { color: #fbbf24; font-family: ui-monospace, monospace; }
+  .dims { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
+  .dim { border: 1px solid #1e293b; background: #0f172a; border-radius: 0.75rem; padding: 1rem; }
+  .dim-head { display: flex; justify-content: space-between; font-size: 0.75rem; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.06em; }
+  .track { height: 0.375rem; margin-top: 0.5rem; border-radius: 999px; background: #1e293b; overflow: hidden; }
+  .bar { height: 100%; border-radius: 999px; background: #34d399; }
+  .bar.warn { background: #fbbf24; }
+  .check { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.5rem 0; border-bottom: 1px solid #1e293b; }
+  .check:last-child { border-bottom: 0; }
+  .state { width: 1.5rem; flex: none; font-family: ui-monospace, monospace; font-size: 0.75rem; }
+  .ok { color: #34d399; }
+  .fail { color: #f87171; }
+  .check-title { display: block; font-size: 0.875rem; font-weight: 600; color: #f1f5f9; }
+  .check-msg { display: block; font-size: 0.75rem; color: #94a3b8; }
+  .examples { display: block; margin-top: 0.25rem; font-size: 11px; color: #64748b; }
+  .points { margin-left: auto; flex: none; font-family: ui-monospace, monospace; font-size: 0.75rem; color: #94a3b8; }
+  footer { margin-top: 3rem; border-top: 1px solid #1e293b; padding-top: 1.5rem; text-align: center; color: #64748b; font-size: 0.75rem; }
+  @media print { .wrap { max-width: none; padding: 1rem; } body { background: #fff; color: #111; } h1, .check-title { color: #111; } .dim { background: #f8fafc; } }
+`;
+
+export function generateAtsReport(
+  record,
+  { dimensions = [], t, title = 'ATS report', lang = 'en' } = {},
+) {
+  const checks = Array.isArray(record?.checks) ? record.checks : [];
+  const gaps = Array.isArray(record?.gaps) ? record.gaps : [];
+  const max = num(record?.maxScore, 100) || 100;
+  const score = num(record?.score, 0);
+  const grade = String(record?.grade ?? 'F').slice(0, 2);
+  const tone = GRADE_TONE[grade] || GRADE_TONE.F;
+  const locale = lang === 'es' ? 'es' : 'en';
 
   const rows = (list, withPoints) =>
     list
-      .map(
-        (check) => `
-        <li class="flex items-start gap-3 border-b border-slate-800/60 py-2 last:border-0">
-          <span class="mt-0.5 text-xs font-mono ${check.pass ? 'text-emerald-400' : 'text-red-400'}">${check.pass ? 'OK' : '--'}</span>
-          <span class="min-w-0 flex-1">
-            <span class="block text-sm font-medium text-slate-100">${escapeHtml(check.title)}</span>
-            <span class="block text-xs text-slate-400">${escapeHtml(check.msg)}</span>
+      .map((check) => {
+        const pass = Boolean(check?.pass);
+        const examples = Array.isArray(check?.examples) ? check.examples : [];
+        return `
+        <li class="check">
+          <span class="state ${pass ? 'ok' : 'fail'}">${pass ? 'OK' : '--'}</span>
+          <span>
+            <span class="check-title">${escapeHtml(check?.title)}</span>
+            <span class="check-msg">${escapeHtml(check?.msg)}</span>
             ${
-              check.examples?.length
-                ? `<span class="block mt-1 text-[11px] text-slate-500">${check.examples
+              examples.length
+                ? `<span class="examples">${examples
                     .slice(0, 3)
                     .map((example) => escapeHtml(example))
                     .join(' &middot; ')}</span>`
@@ -45,79 +93,69 @@ export function generateAtsReport(record, { dimensions = [], t, title = 'ATS rep
             }
           </span>
           ${
-            withPoints
-              ? `<span class="shrink-0 font-mono text-xs text-slate-400">${check.points}/${check.max}</span>`
-              : ''
+            withPoints ? `<span class="points">${num(check?.points)}/${num(check?.max)}</span>` : ''
           }
-        </li>`,
-      )
+        </li>`;
+      })
       .join('');
 
   const dims = dimensions.length
-    ? `<div class="grid gap-3 sm:grid-cols-2 mt-6">
+    ? `<div class="dims">
             ${dimensions
-              .map(
-                (dimension) => `
-            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-              <div class="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
-                <span>${escapeHtml(dimension.id)}</span>
-                <span class="font-mono">${dimension.percent}%</span>
+              .map((dimension) => {
+                const percent = clampPercent(dimension?.percent);
+                return `
+            <div class="dim">
+              <div class="dim-head">
+                <span>${escapeHtml(dimension?.id)}</span>
+                <span>${percent}%</span>
               </div>
-              ${bar(dimension.percent, dimension.percent >= 80 ? 'bg-emerald-400' : 'bg-amber-400')}
-            </div>`,
-              )
+              <div class="track"><div class="bar${percent >= 80 ? '' : ' warn'}" style="width:${percent}%"></div></div>
+            </div>`;
+              })
               .join('')}
           </div>`
     : '';
 
   return asciiEntities(`<!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="${locale}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} - ${record?.score ?? 0}/${max}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Inter', sans-serif; }
-    @media print { .no-print { display: none; } }
-  </style>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>${escapeHtml(title)} - ${score}/${max}</title>
+  <style>${STYLES}</style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-  <div class="max-w-3xl mx-auto px-6 py-12">
-    <header class="flex flex-wrap items-end justify-between gap-6 border-b border-slate-800 pb-6">
+<body>
+  <div class="wrap">
+    <header>
       <div>
-        <h1 class="text-3xl font-extrabold tracking-tight text-white">${escapeHtml(title)}</h1>
-        <p class="mt-1 text-sm text-slate-400">
-          ${record?.pageCount ?? 0} pages &middot; ${record?.wordCount ?? 0} words &middot;
-          ${record?.charCount ?? 0} characters
+        <h1>${escapeHtml(title)}</h1>
+        <p class="meta">
+          ${num(record?.pageCount)} ${escapeHtml(t?.atsPdfPages ?? 'pages')} &middot;
+          ${num(record?.wordCount)} ${escapeHtml(t?.atsPdfWords ?? 'words')} &middot;
+          ${num(record?.charCount)} ${escapeHtml(t?.atsPdfChars ?? 'characters')}
         </p>
       </div>
-      <div class="text-right">
-        <span class="inline-flex items-baseline gap-1 rounded-xl border ${tone} px-4 py-2">
-          <span class="text-3xl font-extrabold">${record?.score ?? 0}</span>
-          <span class="font-mono text-xs text-slate-400">/${max}</span>
-          <span class="ml-1 text-lg font-bold">${escapeHtml(record?.grade ?? 'F')}</span>
-        </span>
+      <div class="score" style="color:${tone}">
+        <strong>${score}</strong>
+        <small>/${max}</small>
+        <span>${escapeHtml(grade)}</span>
       </div>
     </header>
 
-    <main class="mt-8 space-y-8">
+    <main>
       ${
         gaps.length
-          ? `<section>
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-amber-400">${escapeHtml(
-          t?.atsReportGaps ?? 'What is missing',
-        )}</h2>
-        <ul class="mt-2 space-y-1 text-sm text-slate-300">
+          ? `<section class="gaps">
+        <h2>${escapeHtml(t?.atsReportGaps ?? 'What is missing')}</h2>
+        <ul>
           ${gaps
             .map(
               (gap) =>
-                `<li><span class="font-mono text-amber-400">-${gap.lost}</span> ${escapeHtml(
-                  gap.title,
-                )}: ${escapeHtml(gap.msg)}</li>`,
+                `<li><b>-${num(gap?.lost)}</b> <strong>${escapeHtml(
+                  gap?.title,
+                )}</strong>: ${escapeHtml(gap?.msg)}</li>`,
             )
             .join('')}
         </ul>
@@ -128,16 +166,14 @@ export function generateAtsReport(record, { dimensions = [], t, title = 'ATS rep
       ${dims}
 
       <section>
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(
-          t?.atsReportChecks ?? 'Every check',
-        )}</h2>
-        <ul class="mt-2">${rows(checks, true)}</ul>
+        <h2>${escapeHtml(t?.atsReportChecks ?? 'Every check')}</h2>
+        <ul>${rows(checks, true)}</ul>
       </section>
     </main>
 
-    <footer class="mt-12 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-500">
-      <p>${new Date(record?.createdAt || Date.now()).toLocaleString()}</p>
-      <p class="mt-1">${escapeHtml(t?.atsReportFooter ?? 'Generated with DownCV')}</p>
+    <footer>
+      <p>${escapeHtml(safeDate(record?.createdAt))}</p>
+      <p>${escapeHtml(t?.atsReportFooter ?? 'Generated with DownCV')}</p>
     </footer>
   </div>
 </body>

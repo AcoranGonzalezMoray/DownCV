@@ -1,4 +1,3 @@
-
 import { describe, it, expect, vi } from 'vitest';
 import { jsPDF } from 'jspdf';
 import { buildPdf, fitToPages, renderPdfDocument } from '../../src/utils/pdfBuilder';
@@ -16,13 +15,20 @@ import {
   evaluatePdfFile,
   analyseDates,
   analyseFilename,
+  detectCvLanguage,
+  findWeakPhrases,
   CHECK_POINTS,
   TOTAL_POINTS,
 } from '../../src/utils/atsPdfEvaluation';
 import { hashMarkdown, toHistoryRecord } from '../../src/utils/atsPdfHistory';
 import { applyFix, applyAllFixes, canApplyFix, pendingFixes } from '../../src/utils/markdownFixes';
 import { diffLines, diffStats, scoreTrend } from '../../src/utils/evaluationDiff';
-import { artifactKey, clearPdfArtifacts, getPdfArtifact, peekPdfArtifact } from '../../src/utils/pdfArtifact';
+import {
+  artifactKey,
+  clearPdfArtifacts,
+  getPdfArtifact,
+  peekPdfArtifact,
+} from '../../src/utils/pdfArtifact';
 import { scanContacts } from '../../src/utils/contactScan';
 import { sampleCVs } from '../../src/data/sampleCVs';
 import { translations } from '../../src/data/translations';
@@ -286,9 +292,11 @@ describe('evaluatePdfText', () => {
     ...extra,
   });
   const byId = (result, id) => result.checks.find((check) => check.id === id);
-  
-  const pad = (text, filler = 'Additional context about the role, the team and the results delivered.') =>
-    text.length >= 260 ? text : `${text}\n${filler.repeat(4)}`;
+
+  const pad = (
+    text,
+    filler = 'Additional context about the role, the team and the results delivered.',
+  ) => (text.length >= 260 ? text : `${text}\n${filler.repeat(4)}`);
 
   it('gives a low score to a PDF with no readable text', () => {
     const result = evaluatePdfText(extraction('CV'), { lang: 'en' });
@@ -297,7 +305,6 @@ describe('evaluatePdfText', () => {
   });
 
   it('rewards a complete, metric driven CV', () => {
-
     const text = [
       'Ana Gomez',
       'ana.gomez@mail.com | +34 600 123 456 | linkedin.com/in/anagomez',
@@ -489,7 +496,6 @@ describe('evaluatePdfText', () => {
     const englishUi = evaluatePdfText(extraction(text), { lang: 'en' });
     const spanishUi = evaluatePdfText(extraction(text), { lang: 'es' });
 
-
     expect(englishUi.cvLang).toBe('es');
     expect(spanishUi.cvLang).toBe('es');
     expect(byId(englishUi, 'sections').pass).toBe(true);
@@ -544,7 +550,6 @@ describe('evaluatePdfText', () => {
     ].join('\n');
     const result = evaluatePdfText(extraction(text), { lang: 'en' });
 
-
     expect(result.found.bullets).toBe(2);
     expect(result.found.emptyBullets).toBe(0);
     expect(byId(result, 'bullets').pass).toBe(true);
@@ -591,7 +596,7 @@ describe('evaluatePdfText', () => {
     expect(sameTextInEnglish.found.keywords).toEqual(spanish.found.keywords);
   });
 
-    it('keeps the weights of every check adding up to a hundred', () => {
+  it('keeps the weights of every check adding up to a hundred', () => {
     expect(TOTAL_POINTS).toBe(100);
     const result = evaluatePdfText(extraction(CV), { lang: 'en', text: CV });
     const declared = result.checks.reduce((total, check) => total + check.max, 0);
@@ -610,9 +615,9 @@ describe('evaluatePdfText', () => {
     expect(result.gaps.map((gap) => gap.lost)).toEqual(
       [...result.gaps.map((gap) => gap.lost)].sort((a, b) => b - a),
     );
-    expect(result.gaps.some((gap) => gap.id === 'contact' && gap.fix?.type === 'insertContact')).toBe(
-      true,
-    );
+    expect(
+      result.gaps.some((gap) => gap.id === 'contact' && gap.fix?.type === 'insertContact'),
+    ).toBe(true);
     expect(result.gaps.every((gap) => gap.lost > 0)).toBe(true);
   });
 
@@ -647,7 +652,6 @@ describe('evaluatePdfText', () => {
   });
 
   it('flags a heading that never reaches the sheet as a heading', () => {
-    
     const text = [
       'Ana Gomez',
       'ana@mail.com | +34 600 123 456 | linkedin.com/in/ana',
@@ -727,6 +731,150 @@ describe('evaluatePdfText', () => {
     expect(result.found.dates.mixedStyles).toBe(true);
     expect(result.found.dates.overlaps).toHaveLength(1);
     expect(dates.examples.join(' ')).toMatch(/01\/2019/);
+  });
+
+  it('validates impossible months and current-month dates', () => {
+    expect(analyseDates('00/2021 - 13/2022').count).toBe(0);
+    expect(analyseDates('01/2021 - 12/2022').count).toBe(1);
+    expect(analyseDates('redec 2098 - 2099').ranges[0].raw).toBe('2098 - 2099');
+    expect(analyseDates('Dec 2098 - 2099').ranges[0].raw).toBe('Dec 2098 - 2099');
+    expect(analyseDates('12/2030 - Present', { now: new Date(2030, 11, 1) }).future).toHaveLength(
+      0,
+    );
+    expect(analyseDates('12/2030 - Present', { now: new Date(2030, 10, 1) }).future).toHaveLength(
+      1,
+    );
+  });
+
+  it('detects the language from accented markers and unaccented forms', () => {
+    expect(detectCvLanguage('conseguí coordiné '.repeat(10))).toBe('es');
+    expect(
+      detectCvLanguage(
+        'Experience education skills summary profile languages projects knowledge leadership management team years company position responsible development improved led reduced increased achieved designed coordinated published highlights',
+      ),
+    ).toBe('en');
+  });
+
+  it('counts overlapping weak phrases once and respects word boundaries', () => {
+    const overlapping = findWeakPhrases('Participé en el proyecto y fui responsable del área');
+    expect(overlapping.reduce((total, entry) => total + entry.count, 0)).toBe(2);
+    expect(overlapping.map((entry) => entry.phrase)).not.toContain('participé en');
+
+    const partialWords = findWeakPhrases('enabled the platform and kept a hardworking team');
+    expect(partialWords.map((entry) => entry.phrase)).toEqual(['hardworking']);
+  });
+
+  it('does not read a job title or a Title Case line as the wrong section', () => {
+    const text = [
+      'Ana Gomez',
+      'ana@mail.com | +34 600 123 456 | linkedin.com/in/ana',
+      'EXPERIENCE',
+      'Acme Corp',
+      'PROJECT MANAGER | 2021 - Present',
+      '- Led 12 launches cutting costs by 30%',
+      'PROJECTS',
+      '- Billing platform',
+      'Technical Skills',
+      'React, SQL',
+    ].join('\n');
+    const result = evaluatePdfText(extraction(pad(text)), { lang: 'en' });
+
+    expect(result.found.sectionLabels).toEqual(
+      expect.arrayContaining(['EXPERIENCE', 'PROJECTS', 'SKILLS']),
+    );
+    expect(result.found.bullets).toBe(1);
+  });
+
+  it('does not score dates or phone numbers as quantifiable metrics', () => {
+    const text = [
+      'Ana Gomez',
+      'ana@mail.com | +34 600 123 456 | linkedin.com/in/ana',
+      'EXPERIENCE',
+      'Acme Corp',
+      '- Managed the platform for the region',
+      '- Coordinated the release calendar on 14/03/2024 and 2024-03-14',
+      'EDUCATION',
+      '2018 - 2024',
+      'SKILLS',
+      'Leadership, communication, teamwork, agile, project management',
+    ].join('\n');
+    const result = evaluatePdfText(extraction(pad(text)), { lang: 'en' });
+    const metrics = byId(result, 'metrics');
+
+    expect(metrics.pass).toBe(false);
+    expect(metrics.points).toBe(0);
+    expect(result.found.metrics).toEqual([]);
+  });
+
+  it('lists every keyword once when both lexicons share a term', () => {
+    const text = pad(
+      'KPI, ROI, Scrum, Sprint, leadership, communication, teamwork, agile, project management',
+    );
+    const result = evaluatePdfText(extraction(text), { lang: 'en' });
+    const keys = result.found.keywords.map((keyword) => keyword.toLowerCase());
+
+    expect(keys.length).toBe(new Set(keys).size);
+    expect(keys).toEqual(expect.arrayContaining(['kpi', 'roi', 'scrum', 'sprint']));
+  });
+
+  it('adds only the missing contact fields and requires all three in the check', () => {
+    const partial = evaluatePdfText(
+      extraction(
+        pad(
+          'Ana Gomez\nana@mail.com | +34 600 123 456\nEXPERIENCE\nAcme Corp\n- Led migration by 30%',
+        ),
+      ),
+      { lang: 'en' },
+    );
+    expect(byId(partial, 'contact').pass).toBe(false);
+
+    const fixed = applyFix(
+      '# Ana Gomez\n\nana@ejemplo.com\n\n## EXPERIENCE',
+      { type: 'insertContact' },
+      'es',
+    ).markdown;
+    expect(fixed.match(/ana@ejemplo\.com/g)).toHaveLength(1);
+    expect(fixed).toContain('+34 600 000 000');
+    expect(fixed).toContain('linkedin.com/in/usuario');
+  });
+
+  it('does not award heading points blindly to an imported PDF', () => {
+    const text = pad(
+      'Ana Gomez\nana@mail.com | +34 600 123 456 | linkedin.com/in/ana\nEXPERIENCE\nAcme Corp\n- Led migration cutting costs by 30%',
+    );
+    const goodName = evaluatePdfText(extraction(text), {
+      lang: 'en',
+      imported: true,
+      fileName: 'CV_Ana_Gomez.pdf',
+    });
+    expect(byId(goodName, 'headings').pass).toBe(false);
+    expect(byId(goodName, 'headings').points).toBe(0);
+    expect(byId(goodName, 'filename').pass).toBe(true);
+
+    const badName = evaluatePdfText(extraction(text), {
+      lang: 'en',
+      imported: true,
+      fileName: 'resume final v2.pdf',
+    });
+    expect(byId(badName, 'filename').pass).toBe(false);
+  });
+
+  it('reports the real page number when the densest page follows an empty one', () => {
+    const pages = [
+      { index: 1, lines: [] },
+      { index: 2, lines: [Array.from({ length: 900 }, (_, i) => `word${i}`).join(' ')] },
+      { index: 3, lines: [] },
+    ];
+    const result = evaluatePdfText(
+      extraction('Ana\nEXPERIENCE\nAcme\n- Led billing', { pages, pageCount: 3, wordCount: 910 }),
+      { lang: 'en' },
+    );
+    const density = byId(result, 'density');
+
+    expect(density.pass).toBe(false);
+    expect(result.found.densestPage).toBe(2);
+    expect(density.examples.join(' ')).toMatch(/page 2/i);
+    expect(density.examples.join(' ')).not.toMatch(/undefined/);
   });
 
   it('flags the same bullet copied into two jobs', () => {
@@ -826,7 +974,8 @@ describe('evaluatePdfText', () => {
     expect(density.examples.join(' ')).toMatch(/2/);
   });
 
-  it('explains with examples every check that fails', () => {    const result = evaluatePdfText(extraction('Ana\n\n2018 - 2024', { pageCount: 5 }), {
+  it('explains with examples every check that fails', () => {
+    const result = evaluatePdfText(extraction('Ana\n\n2018 - 2024', { pageCount: 5 }), {
       lang: 'en',
     });
     const failed = result.checks.filter((check) => !check.pass);
@@ -1074,7 +1223,7 @@ describe('evaluatePdf', () => {
     expect(record.gaps.map((gap) => gap.lost)).toEqual(
       [...record.gaps.map((gap) => gap.lost)].sort((a, b) => b - a),
     );
-    
+
     expect(record.checks.find((check) => check.id === 'filename').pass).toBe(true);
     expect(record.pdf).toBeUndefined();
   });
@@ -1146,7 +1295,6 @@ describe('fitToPages', () => {
     expect(result.styles.primaryColor).toBe(styles.primaryColor);
   });
 
-  
   it('still cuts pages when one page is out of reach', () => {
     const huge = longCv + '\n\n## EXTRA\n\n' + 'word '.repeat(4000);
     const result = fitToPages(huge, styles, { targetPages: 1 });

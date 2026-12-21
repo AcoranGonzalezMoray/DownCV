@@ -74,9 +74,9 @@ export default function AtsRobotView({ record, t }) {
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left text-[11px] font-semibold text-[var(--ui-text-primary)] transition hover:text-[var(--ui-accent)]"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-left text-[11px] font-semibold text-[var(--ui-text-primary)] transition hover:text-[var(--ui-accent-text)]"
         >
-          <Bot className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent)]" />
+          <Bot className="w-3.5 h-3.5 shrink-0 text-[var(--ui-accent-text)]" />
           <span className="min-w-0">{t.atsRobotTitle}</span>
           <span className="shrink-0 font-mono text-[10px] font-normal text-[var(--ui-text-muted)]">
             {record.charCount} {t.atsRobotChars}
@@ -92,7 +92,7 @@ export default function AtsRobotView({ record, t }) {
           onClick={copy}
           title={t.atsRobotCopy}
           aria-label={t.atsRobotCopy}
-          className="p-1 text-[var(--ui-text-tertiary)] transition hover:text-[var(--ui-accent)]"
+          className="p-1 text-[var(--ui-text-tertiary)] transition hover:text-[var(--ui-accent-text)]"
         >
           {copied ? (
             <Check className="w-3.5 h-3.5 text-emerald-400" />

@@ -23,11 +23,11 @@
 
   --ui-text-primary: #e6e6e6;
   --ui-text-secondary: #a0a0a0;
-  --ui-text-tertiary: #737373;
-  --ui-text-muted: #525252;
+  --ui-text-tertiary: #8a8a8a;
+  --ui-text-muted: #858585;
   --ui-text-link: #a3a3a3;
   --ui-text-link-hover: #d4d4d4;
-  --ui-text-inverse: #000000;
+  --ui-text-inverse: #ffffff;
 
   --ui-border-primary: #1f1f1f;
   --ui-border-secondary: #2a2a2a;
@@ -35,7 +35,8 @@
   --ui-border-focus: #595959;
 
   --ui-accent: #7c3aed;
-  --ui-accent-hover: #a78bfa;
+  --ui-accent-hover: #6d28d9;
+  --ui-accent-text: #a78bfa;
   --ui-accent-muted: rgba(124, 58, 237, 0.1);
   --ui-accent-border: rgba(124, 58, 237, 0.3);
 
@@ -94,7 +95,7 @@
   --ui-text-primary: #0a0a0a;
   --ui-text-secondary: #333333;
   --ui-text-tertiary: #555555;
-  --ui-text-muted: #777777;
+  --ui-text-muted: #6b6b6b;
   --ui-text-link: #0066cc;
   --ui-text-link-hover: #0052a3;
   --ui-text-inverse: #ffffff;
@@ -106,6 +107,7 @@
 
   --ui-accent: #4f46e5;
   --ui-accent-hover: #4338ca;
+  --ui-accent-text: #4f46e5;
   --ui-accent-muted: rgba(79, 70, 229, 0.08);
   --ui-accent-border: rgba(79, 70, 229, 0.2);
 
@@ -161,6 +163,11 @@
 
 * {
   border-color: var(--ui-border-secondary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ui-accent-text);
+  outline-offset: 2px;
 }
 
 body {

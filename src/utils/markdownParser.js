@@ -1,6 +1,88 @@
 import { Lexer, Parser, Renderer } from 'marked';
+import DOMPurify from 'dompurify';
 
 const OPTIONS = { gfm: true, breaks: true };
+
+const ALLOWED_TAGS = [
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'div',
+  'p',
+  'br',
+  'hr',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  's',
+  'del',
+  'ul',
+  'ol',
+  'li',
+  'a',
+  'code',
+  'pre',
+  'span',
+  'blockquote',
+];
+const ALLOWED_ATTR = [
+  'class',
+  'href',
+  'target',
+  'rel',
+  'start',
+  'data-cv-start',
+  'data-cv-end',
+  'data-cv-content-start',
+  'data-cv-content-end',
+];
+const SAFE_HREF_RE = /^(?:https?:|mailto:|tel:)/i;
+
+const escapeHtml = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+  );
+
+export function safeHref(href) {
+  const value = String(href ?? '').trim();
+  if (!SAFE_HREF_RE.test(value)) {
+    return null;
+  }
+  return value.replace(/[\u0000-\u001f\u007f\s"<>`]/g, (char) => encodeURIComponent(char));
+}
+
+const purifier =
+  typeof DOMPurify.sanitize === 'function'
+    ? DOMPurify
+    : typeof window !== 'undefined'
+      ? DOMPurify(window)
+      : null;
+
+if (purifier?.addHook) {
+  purifier.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A' && node.getAttribute('href')) {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+}
+
+function sanitizeHtml(html) {
+  if (!html || !purifier) {
+    return '';
+  }
+  return purifier.sanitize(html, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOW_DATA_ATTR: true,
+    ALLOWED_URI_REGEXP: SAFE_HREF_RE,
+    KEEP_CONTENT: true,
+  });
+}
 
 const BLOCK_PREFIX_RE = /^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)?/;
 
@@ -67,8 +149,12 @@ class ATSRenderer extends Renderer {
   }
 
   link(token) {
-    const href = String(token.href || '').replace(/"/g, '%22');
-    return `<a href="${href}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(token.tokens)}</a>`;
+    const inner = this.parser.parseInline(token.tokens);
+    const href = safeHref(token.href);
+    if (!href) {
+      return inner;
+    }
+    return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
   }
 }
 
@@ -80,8 +166,9 @@ export function parseMarkdownToATS(markdown) {
   try {
     const tokens = Lexer.lex(markdown, OPTIONS);
     annotateBlocks(tokens);
-    return Parser.parse(tokens, { ...OPTIONS, renderer: new ATSRenderer() });
+    const html = Parser.parse(tokens, { ...OPTIONS, renderer: new ATSRenderer() });
+    return sanitizeHtml(html);
   } catch {
-    return '<p class="text-red-500 font-mono">Error al procesar la sintaxis Markdown.</p>';
+    return '<p class="text-red-500 font-mono">Error processing Markdown syntax.</p>';
   }
 }

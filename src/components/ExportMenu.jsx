@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useModalFocus from '../hooks/useModalFocus';
 import {
   ChevronDown,
   Download,
@@ -27,6 +28,8 @@ export default function ExportMenu({
   const [error, setError] = useState(null);
   const ref = useRef(null);
 
+  useModalFocus({ open: !inline && open, containerRef: ref, onClose: () => setOpen(false) });
+
   useEffect(() => {
     if (!open) {
       return undefined;
@@ -36,16 +39,9 @@ export default function ExportMenu({
         setOpen(false);
       }
     };
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
     document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
@@ -114,7 +110,7 @@ export default function ExportMenu({
         onClick={() => run(item.kind, item.action)}
         className="w-full flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[var(--ui-accent-muted)] disabled:opacity-60"
       >
-        <span className="mt-0.5 text-[var(--ui-accent)]">
+        <span className="mt-0.5 text-[var(--ui-accent-text)]">
           {busy === item.kind ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
@@ -156,6 +152,7 @@ export default function ExportMenu({
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={t.exportLabel}
         title={t.exportLabel}
         className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--ui-accent)] hover:bg-[var(--ui-accent-hover)] text-[var(--ui-text-inverse)] font-medium text-xs rounded-lg shadow transition whitespace-nowrap shrink-0"
       >

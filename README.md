@@ -15,6 +15,7 @@
   <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS-4.0-38bdf8.svg?logo=tailwindcss" alt="Tailwind CSS"></a>
   <a href="https://eslint.org/"><img src="https://img.shields.io/badge/ESLint-10.0-4b32c3.svg?logo=eslint" alt="ESLint"></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/Tested_with-Vitest-729b1b.svg?logo=vitest" alt="Vitest"></a>
+  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/E2E-Playwright-2ead33.svg?logo=playwright" alt="Playwright"></a>
   <a href="#privacy"><img src="https://img.shields.io/badge/Privacy-100%25_Local_--_No_Server-emerald.svg" alt="100% Local"></a>
 </p>
 
@@ -26,10 +27,9 @@
 
 ## 📌 Overview
 
-**DownCV** is an open-source, local-first web application for creating, formatting, and optimizing professional resumes in **Markdown**. 
+**DownCV** is an open-source, local-first web application for creating, formatting, and optimizing professional resumes in **Markdown**.
 
 Unlike web resume builders that process sensitive personal data on third-party servers, **DownCV runs 100% client-side in your browser**. It includes an isolated **Applicant Tracking System (ATS) evaluation engine** that generates real vector PDFs, reads back the text layer using `pdf.js` (exactly as real ATS parsers do), scores the resume across 19 ATS checks grouped into 5 dimensions, lets you extend it with your own custom rule groups, and provides **one-click automatic Markdown fixes**.
-
 
 ## ✨ Key Features
 
@@ -41,32 +41,31 @@ Edit raw Markdown or select text on the A4 page preview to format elements direc
   <img src="https://github.com/user-attachments/assets/0b66cdbf-fbd1-4343-92c0-12ca76c21f9e" alt="Bi-directional Markdown Editor Demo" width="800" style="border-radius: 12px" />
 </p>
 
-
 ### 🛡️ Integrated ATS Simulator & Scorer
 
 Scores your generated PDF against realistic ATS rules (text layer integrity, keyword density, action verbs, contact information, bullet quality, etc.). Also analyses a PDF you already have, and exports the report. The score is the sum of the rules that pass, out of 100. Both lexicons are measured together, so a bilingual CV is not punished just for the language of its headings or interface; the `language` rule only fails when headings and bullets use different languages.
 
-| Rule | Points | What it fails on |
-|---|---:|---|
-| `text` | 10 | The PDF has almost no selectable text (a scan or an image) |
-| `pages` | 8 | More than two pages |
-| `length` | 3 | Fewer than 200 or more than 900 words |
-| `contact` | 9 | Fewer than two of email, phone and profile link |
-| `sections` | 9 | Fewer than three standard sections found **as headings** |
-| `headings` | 4 | A source heading that never reaches the sheet as a heading (a title too long, wrapped into loose lines) |
-| `residue` | 6 | Markdown or HTML syntax visible in the text layer |
-| `emoji` | 3 | An emoji or an image/table placeholder a parser cannot read |
-| `verbs` | 10 | Fewer than four action verbs |
-| `metrics` | 8 | Fewer than two numbers behind the achievements |
-| `phrasing` | 5 | Fillers such as "responsible for" or "hard-working", with the verb that says it better |
-| `duplicates` | 3 | The same bullet copied into two jobs |
-| `keywords` | 5 | Fewer than four relevant terms (role-specific keywords are suggested as gaps, not required) |
-| `bullets` | 4 | More than 30% of the experience bullets with no verb and no number |
-| `language` | 2 | Headings in one language and bullets in another |
-| `dates` | 4 | A date in the future, two date styles mixed, or two jobs claiming the same months |
-| `filename` | 2 | An imported PDF whose file name lacks your name, has spaces, or is marked "final" / "v2" (the auto-generated export name always includes your name, underscores and the date) |
-| `density` | 3 | A single page over 750 words (the densest page, not the average) |
-| `stuffing` | 2 | A term repeated four times in one line, or appearing at least six times while eating 6% of the document |
+| Rule         | Points | What it fails on                                                                                                                                                              |
+| ------------ | -----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`       |     10 | The PDF has almost no selectable text (a scan or an image)                                                                                                                    |
+| `pages`      |      8 | More than two pages                                                                                                                                                           |
+| `length`     |      3 | Fewer than 200 or more than 900 words                                                                                                                                         |
+| `contact`    |      9 | Fewer than two of email, phone and profile link                                                                                                                               |
+| `sections`   |      9 | Fewer than three standard sections found **as headings**                                                                                                                      |
+| `headings`   |      4 | A source heading that never reaches the sheet as a heading (a title too long, wrapped into loose lines)                                                                       |
+| `residue`    |      6 | Markdown or HTML syntax visible in the text layer                                                                                                                             |
+| `emoji`      |      3 | An emoji or an image/table placeholder a parser cannot read                                                                                                                   |
+| `verbs`      |     10 | Fewer than four action verbs                                                                                                                                                  |
+| `metrics`    |      8 | Fewer than two numbers behind the achievements                                                                                                                                |
+| `phrasing`   |      5 | Fillers such as "responsible for" or "hard-working", with the verb that says it better                                                                                        |
+| `duplicates` |      3 | The same bullet copied into two jobs                                                                                                                                          |
+| `keywords`   |      5 | Fewer than four relevant terms (role-specific keywords are suggested as gaps, not required)                                                                                   |
+| `bullets`    |      4 | More than 30% of the experience bullets with no verb and no number                                                                                                            |
+| `language`   |      2 | Headings in one language and bullets in another                                                                                                                               |
+| `dates`      |      4 | A date in the future, two date styles mixed, or two jobs claiming the same months                                                                                             |
+| `filename`   |      2 | An imported PDF whose file name lacks your name, has spaces, or is marked "final" / "v2" (the auto-generated export name always includes your name, underscores and the date) |
+| `density`    |      3 | A single page over 750 words (the densest page, not the average)                                                                                                              |
+| `stuffing`   |      2 | A term repeated four times in one line, or appearing at least six times while eating 6% of the document                                                                       |
 
 The panel also groups them into five dimensions (structure, contact, verbs, metrics, keywords), lists what is missing sorted by points lost, and can download the whole report as HTML.
 
@@ -77,7 +76,6 @@ The panel also groups them into five dimensions (structure, contact, verbs, metr
 ### 🧩 Custom ATS Rule Groups
 
 The gear button in the ATS sidebar opens the **rules manager**. The 19 base checks above are permanent, but you can add your own rule groups and rules, enable or disable each one, and edit them in place inside their own card. Custom rules support term matching, minimum/maximum counts, word-count ranges and regular expressions, and every group name, group description, title and message has to be written in both English and Spanish. Their points are added on top of the base 100 and the final score is normalized back to a percentage, so the panel keeps showing a 0–100 score. Export your groups as JSON to reuse them in another browser, or import a rule pack and choose whether to append it or replace the current groups.
-
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/e87aea63-773a-4166-8b8c-a2b6a32c2363" alt="Custom ATS Rule Groups Demo" width="800" style="border-radius: 12px" />
@@ -135,16 +133,16 @@ Import existing resumes from `.pdf`, `.docx`, `.txt`, `.md`, `.json` (JSON Resum
 
 ## 🛠️ Tech Stack
 
-| Layer | Technology | Purpose |
-|---|---|---|
-| **Frontend Framework** | React 18 & Vite 6 | Fast SPA rendering & modern build pipeline |
-| **Styling & UI** | Tailwind CSS 4 + Lucide Icons | Responsive layout, dark mode, CSS custom properties |
-| **Markdown Processing** | Marked.js (Custom Renderer) | AST block tagging & bi-directional source mapping |
-| **PDF Generation** | jsPDF | Native vector text streams (WinAnsi fallback, standard A4 layout) |
-| **ATS Text Extraction** | PDF.js (`pdfjs-dist`) | Worker-based text layer parsing mimicking Workday/Taleo |
-| **Word / RTF Export** | `docx` (OOXML) | Native `.docx` block generation and `.rtf` document creation |
-| **Testing Suite** | Vitest 5 + React Testing Library | Unit & integration tests for parser, builders, and UI |
-| **Deployment / Container** | Docker + Nginx Alpine | Lightweight containerized production distribution |
+| Layer                      | Technology                                    | Purpose                                                                                                            |
+| -------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Frontend Framework**     | React 18 & Vite 6                             | Fast SPA rendering & modern build pipeline                                                                         |
+| **Styling & UI**           | Tailwind CSS 4 + Lucide Icons                 | Responsive layout, dark mode, CSS custom properties                                                                |
+| **Markdown Processing**    | Marked.js (Custom Renderer)                   | AST block tagging & bi-directional source mapping                                                                  |
+| **PDF Generation**         | jsPDF                                         | Native vector text streams (WinAnsi fallback, standard A4 layout)                                                  |
+| **ATS Text Extraction**    | PDF.js (`pdfjs-dist`)                         | Worker-based text layer parsing mimicking Workday/Taleo                                                            |
+| **Word / RTF Export**      | `docx` (OOXML)                                | Native `.docx` block generation and `.rtf` document creation                                                       |
+| **Testing**                | Vitest 5 + React Testing Library + Playwright | Unit & integration tests for the parser, builders and UI, plus real-browser E2E checks (desktop & mobile Chromium) |
+| **Deployment / Container** | Docker + Nginx Alpine                         | Lightweight containerized production distribution                                                                  |
 
 ---
 
@@ -184,14 +182,14 @@ flowchart TD
 
 ### How the Local AI Rewriter Works
 
-The AI assistant is **entirely optional and entirely local**. DownCV never proxies your CV to anyone: it only issues one `POST` request to the endpoint *you* configure, and it talks to Ollama's OpenAI-compatible API, so any local runtime exposing `/v1/chat/completions` works.
+The AI assistant is **entirely optional and entirely local**. DownCV never proxies your CV to anyone: it only issues one `POST` request to the endpoint _you_ configure, and it talks to Ollama's OpenAI-compatible API, so any local runtime exposing `/v1/chat/completions` works.
 
-1. **Enable it**: open the **AI Assistant** dialog (sparkles icon or `Ctrl+K` → *Open AI assistant*) and turn on *Enable AI in the preview*.
+1. **Enable it**: open the **AI Assistant** dialog (sparkles icon or `Ctrl+K` → _Open AI assistant_) and turn on _Enable AI in the preview_.
 2. **Configure it**: set the endpoint (default `http://localhost:11434/v1/chat/completions`), the model name and, if your runtime requires it, an API key. Press **Test connection** to confirm the model answers.
 3. **Select and rewrite**: highlight any paragraph, bullet or heading in the A4 preview and press **Improve with AI**. DownCV first offers instant offline suggestions from `enhanceBulletPoint()` (weak-verb replacement, metric detection), then **Generate with Ollama** asks your model to rewrite the fragment keeping the exact same meaning but with stronger action verbs and quantified impact.
 4. **Apply it**: the answer arrives as one more suggestion; clicking it replaces only the selected range in the Markdown, so it stays undoable with `Ctrl+Z`.
 
-The system prompt (`aiEnhancer.js`) is set to *"You are an expert ATS resume writer and career coach"*, and the AI response is stripped of quotes so the result can be pasted straight back into the document.
+The system prompt (`aiEnhancer.js`) is set to _"You are an expert ATS resume writer and career coach"_, and the AI response is stripped of quotes so the result can be pasted straight back into the document.
 
 ---
 
@@ -205,26 +203,35 @@ The system prompt (`aiEnhancer.js`) is set to *"You are an expert ATS resume wri
 ### Local Development
 
 1. **Clone the repository**:
+
    ```bash
    git clone https://github.com/AcoranGonzalezMoray/DownCV.git
    cd DownCV
    ```
 
 2. **Install dependencies**:
+
    ```bash
    npm install
    ```
 
 3. **Start the development server**:
+
    ```bash
    npm run dev
    ```
+
    Open your browser at `http://localhost:3000`.
 
-4. **Run tests**:
+4. **Run the tests**:
+
    ```bash
-   npm run test:run
+   npm run test:run       # Vitest, single run
+   npm run test:e2e       # Playwright E2E (builds and previews the app)
+   npm run test:all       # Vitest + Playwright
    ```
+
+   See [🧪 Testing](#-testing) below for the watch mode, Playwright browser install and the difference between each command.
 
 5. **Lint and format code**:
    ```bash
@@ -245,6 +252,27 @@ Then in DownCV open the **AI Assistant** dialog, enable it, and press **Test con
 
 ---
 
+## 🧪 Testing
+
+DownCV keeps unit/integration tests and browser E2E tests in separate suites, so each one runs in the right environment:
+
+| Command                    | What it runs                                          | When to use it                                  |
+| -------------------------- | ----------------------------------------------------- | ----------------------------------------------- |
+| `npm test`                 | Vitest in **watch mode** (`tests/**/*.test.{js,jsx}`) | Local TDD: re-runs affected tests as you edit   |
+| `npm run test:run`         | Vitest once                                           | CI / pre-commit / full unit & integration check |
+| `npm run test:e2e`         | Playwright once (`e2e/**/*.spec.js`)                  | End-to-end checks in a real browser             |
+| `npm run test:e2e:ui`      | Playwright UI mode                                    | Debug or watch E2E specs interactively          |
+| `npm run test:all`         | `test:run` then `test:e2e`                            | Validate everything before pushing              |
+| `npm run test:e2e:install` | Downloads Playwright's Chromium                       | One-time setup (or after upgrading Playwright)  |
+
+- **`npm test` stays in watch mode** and does **not** run Playwright. Use `npm run test:run` for a one-shot Vitest run. E2E specs live in `e2e/` with a separate `playwright.config.js`, and `vitest.config.mjs` only includes `tests/**/*.test.{js,jsx}`.
+- **First E2E run**: install the browser once with `npm run test:e2e:install` (on Linux CI use `npx playwright install --with-deps chromium`). `npm run test:e2e` builds the production bundle and serves it with `vite preview` on `http://127.0.0.1:4173`; locally an already running server on that port is reused.
+- **What E2E covers**: desktop and mobile Chromium projects; boot/views, language and theme persistence, editor undo/redo/search, draft persistence, XSS sanitization, section reordering, import (file, pasted text, unsupported file), real downloads (DOCX, RTF, JSON Resume, web portfolio HTML, PNG, Markdown), contact verification blocking/unlocking exports, print layout (with `window.print` stubbed and print media emulated), ATS evaluation/report/job matcher, ATS rules persistence, cover letter PDF, command palette, modals/focus/Escape, guided tour, and compact mobile menu/sheets without horizontal overflow.
+- **Hermetic runs**: each test starts with a clean, isolated `localStorage` and blocks external network/API requests, so results are deterministic and never send your data anywhere. Failure traces, screenshots and the HTML report are written to `test-results/` and `playwright-report/` (both git-ignored).
+- **CI**: the GitHub Actions workflow runs ESLint, Prettier check, Vitest, the production build, and a separate Playwright Chromium E2E job.
+
+---
+
 ## 🐳 Docker Setup
 
 DownCV can be easily containerized and served using Nginx.
@@ -254,6 +282,7 @@ DownCV can be easily containerized and served using Nginx.
 ```bash
 npm run docker:up
 ```
+
 Access DownCV in your browser at `http://localhost:8080`.
 
 ### Manual Docker Build
@@ -319,6 +348,13 @@ DownCV/
 │   │   └── pdfText.js            # pdf.js text layer reader worker
 │   ├── App.jsx             # Main application layout & state coordinator
 │   └── main.jsx            # Application entry point
+├── e2e/                    # Playwright E2E specs, helpers and fixtures
+│   ├── helpers/app.js      # Isolated storage, blocked external network, shared actions
+│   ├── fixtures/           # Import fixtures
+│   └── *.spec.js           # Desktop specs + mobile.spec.js for the Pixel 7 project
+├── tests/                  # Vitest unit & integration tests (jsdom)
+├── playwright.config.js    # Desktop/mobile Chromium projects + build & preview webServer
+├── vitest.config.mjs       # Vitest config (only tests/**/*.test.{js,jsx})
 ├── Dockerfile              # Multi-stage production build
 ├── docker-compose.yml      # Local Docker configuration
 └── vite.config.js          # Vite build configuration
@@ -329,6 +365,7 @@ DownCV/
 ## 🗺️ Roadmap & Improvement Plan
 
 We have an active product roadmap! Check out our planned features and technical improvements:
+
 - 🎨 **Multi-column & Visual Template System** (Sidebar skills/contacts vs main timeline).
 - 🌍 **More languages**: the interface ships in English and Spanish today (a handful of style-preset labels are still English-only); French, German and Portuguese are next.
 - 🧪 **Snapshot tests for the generated PDF text layer**, to lock the ATS score against regressions.

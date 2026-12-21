@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileUp, Loader2, Upload, X } from 'lucide-react';
 import { IMPORT_EXTENSIONS, readImportFile } from '../utils/importFiles';
 import { textToMarkdown } from '../utils/cvImport';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function ImportModal({ open, onClose, onImport, t, lang, isUnsaved }) {
   const [raw, setRaw] = useState('');
@@ -10,6 +11,8 @@ export default function ImportModal({ open, onClose, onImport, t, lang, isUnsave
   const [error, setError] = useState(null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
+  useModalFocus({ open, containerRef: dialogRef, onClose });
 
   useEffect(() => {
     if (!open) {
@@ -19,19 +22,6 @@ export default function ImportModal({ open, onClose, onImport, t, lang, isUnsave
       setError(null);
     }
   }, [open]);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   if (!open) {
     return null;
@@ -82,13 +72,14 @@ export default function ImportModal({ open, onClose, onImport, t, lang, isUnsave
     <div className="fixed inset-0 z-[100] no-print flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t.importTitle}
         className="relative w-full max-w-2xl rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] shadow-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start gap-2">
-          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]">
+          <span className="p-1.5 rounded-lg shrink-0 bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]">
             <FileUp className="w-4 h-4" />
           </span>
           <div className="flex-1">

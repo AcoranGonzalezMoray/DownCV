@@ -105,7 +105,7 @@ export default function ScoreBreakdown({ checks, t, lang = 'en' }) {
   return (
     <section className="space-y-3 rounded-xl border border-[var(--ui-border-primary)] bg-[var(--ui-bg-primary)] p-3">
       <h3 className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-text-tertiary)]">
-        <RadarIcon className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.atsPdfBreakdown}
+        <RadarIcon className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.atsPdfBreakdown}
       </h3>
 
       <Radar dimensions={dimensions} labels={{ aria: t.atsPdfBreakdown }} />
@@ -142,7 +142,7 @@ export default function ScoreBreakdown({ checks, t, lang = 'en' }) {
 
       {weakest && weakest.lost > 0 && (
         <p className="flex items-start gap-1.5 border-t border-[var(--ui-border-primary)] pt-2 text-[11px] leading-relaxed text-[var(--ui-text-secondary)]">
-          <ListChecks className="mt-px w-3 h-3 shrink-0 text-[var(--ui-accent)]" />
+          <ListChecks className="mt-px w-3 h-3 shrink-0 text-[var(--ui-accent-text)]" />
           {t.atsPdfWeakest.replace(
             '{name}',
             t[`atsDim${weakest.id.charAt(0).toUpperCase()}${weakest.id.slice(1)}`],

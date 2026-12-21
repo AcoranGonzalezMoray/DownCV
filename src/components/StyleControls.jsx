@@ -66,7 +66,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
     <div className="h-full space-y-6 overflow-y-auto border-l border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] p-4 text-[var(--ui-text-secondary)] no-print">
       <div className="flex items-center justify-between border-b border-[var(--ui-border-primary)] pb-3">
         <div className="flex items-center gap-2">
-          <Palette className="w-5 h-5 text-[var(--ui-accent)]" />
+          <Palette className="w-5 h-5 text-[var(--ui-accent-text)]" />
           <h2 className="text-sm font-semibold text-[var(--ui-text-primary)]">
             {t.atsCustomization}
           </h2>
@@ -81,7 +81,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
 
       <div className="space-y-2">
         <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-tertiary)]">
-          <Sliders className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.layoutTemplates}
+          <Sliders className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.layoutTemplates}
         </label>
         <div className="grid grid-cols-2 gap-2">
           {layoutPresets.map((preset) => {
@@ -105,7 +105,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
                 <span className="block px-2 py-1.5">
                   <span
                     className={`flex items-center gap-1.5 text-[11px] font-semibold ${
-                      isActive ? 'text-[var(--ui-accent)]' : 'text-[var(--ui-text-primary)]'
+                      isActive ? 'text-[var(--ui-accent-text)]' : 'text-[var(--ui-text-primary)]'
                     }`}
                   >
                     <Icon className="w-3 h-3 shrink-0" /> {preset.title || preset.id}
@@ -127,7 +127,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
 
       <div className="space-y-2">
         <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-tertiary)]">
-          <Type className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.typographyFont}
+          <Type className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.typographyFont}
         </label>
         <select
           value={styles.fontFamily}
@@ -144,7 +144,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
 
       <div className="space-y-2">
         <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-tertiary)]">
-          <Palette className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.accentColor}
+          <Palette className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.accentColor}
         </label>
         <div className="flex flex-wrap items-center gap-2">
           {colorPresets.map((preset) => (
@@ -172,7 +172,7 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
 
       <div className="space-y-2">
         <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-tertiary)]">
-          <AlignLeft className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.headerStyle}
+          <AlignLeft className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {t.headerStyle}
         </label>
         <select
           value={styles.borderStyle}
@@ -248,9 +248,9 @@ export default function StyleControls({ styles, setStyles, resetStyles, t }) {
           <div key={slider.key}>
             <div className="mb-1 flex items-center justify-between text-xs font-semibold text-[var(--ui-text-tertiary)]">
               <span className="flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {slider.label}
+                <Sliders className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" /> {slider.label}
               </span>
-              <span className="font-mono text-[var(--ui-accent)]">
+              <span className="font-mono text-[var(--ui-accent-text)]">
                 {styles[slider.key]}
                 {slider.unit}
               </span>

@@ -85,11 +85,23 @@ const TEMPLATE_LABEL_KEYS = {
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
-  const [lang, setLang] = useState(() => localStorage.getItem('downcv_lang') || 'en');
+  const [lang, setLangState] = useState(() => {
+    try {
+      return localStorage.getItem('downcv_lang') === 'es' ? 'es' : 'en';
+    } catch (_e) {
+      return 'en';
+    }
+  });
+  const setLang = useCallback((next) => {
+    setLangState(next === 'es' ? 'es' : 'en');
+  }, []);
   const t = translations[lang] || translations.en;
 
   useEffect(() => {
-    localStorage.setItem('downcv_lang', lang);
+    try {
+      localStorage.setItem('downcv_lang', lang);
+    } catch (_e) {}
+    document.documentElement.lang = lang;
   }, [lang]);
 
   const [firstDocument] = useState(() => defaultSample(lang));
@@ -101,10 +113,14 @@ export default function App() {
   const [savedDrafts, setSavedDrafts] = useLocalStorage('drafts', []);
   const [currentDraftId, setCurrentDraftId] = useState(null);
   const [currentDraftName, setCurrentDraftName] = useState('');
+  const [variants, setVariants] = useLocalStorage('cv_variants', []);
+  const [activeVariantId, setActiveVariantId] = useState(null);
+  const [documentVersion, setDocumentVersion] = useState(0);
   const [viewMode, setViewMode] = useState('split');
   const [activeSidebar, setActiveSidebar] = useState('styles');
   const [searchOpen, setSearchOpen] = useState(false);
   const [pendingPrint, setPendingPrint] = useState(false);
+  const printRestoreRef = useRef(null);
   const [importOpen, setImportOpen] = useState(false);
   const [letterOpen, setLetterOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -144,21 +160,25 @@ export default function App() {
   const [styles, setStyles] = useState(DEFAULT_STYLES);
   const resetStyles = () => setStyles(DEFAULT_STYLES);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('downcv_drafts', JSON.stringify(savedDrafts));
-    } catch (_e) {}
-  }, [savedDrafts]);
+  const loadDocument = useCallback(
+    (content, { draftId = null, variantId = null, name = '', saved = true } = {}) => {
+      const text = String(content ?? '');
+      setMarkdown(text);
+      setLastSavedMarkdown(saved ? text : '');
+      setCurrentDraftId(draftId);
+      setCurrentDraftName(name || '');
+      setActiveVariantId(variantId);
+      setSearchOpen(false);
+      setFileNotice(null);
+      setDocumentVersion((value) => value + 1);
+    },
+    [setMarkdown],
+  );
 
   const isUnsaved = markdown !== lastSavedMarkdown;
 
   const localFile = useLocalFile({
-    onRead: (text) => {
-      setMarkdown(text);
-      setLastSavedMarkdown(text);
-      setCurrentDraftId(null);
-      setCurrentDraftName('');
-    },
+    onRead: (text) => loadDocument(text, { saved: true }),
     onError: () => setFileNotice(t.localFileError),
   });
   const [fileNotice, setFileNotice] = useState(null);
@@ -216,19 +236,17 @@ export default function App() {
       const id = value.replace('draft:', '');
       const found = savedDrafts.find((d) => d.id === id);
       if (found) {
-        setMarkdown(found.markdown);
-        setLastSavedMarkdown(found.markdown);
-        setCurrentDraftId(found.id);
-        setCurrentDraftName(found.name);
+        loadDocument(found.markdown, {
+          draftId: found.id,
+          name: found.name,
+          saved: true,
+        });
       }
     } else if (value.startsWith('sample:')) {
       const id = value.replace('sample:', '');
       const found = sampleCVs.find((s) => s.id === id);
       if (found) {
-        setMarkdown(found.markdown);
-        setLastSavedMarkdown(found.markdown);
-        setCurrentDraftId(null);
-        setCurrentDraftName(found.name);
+        loadDocument(found.markdown, { name: found.name, saved: true });
       }
     }
   };
@@ -256,7 +274,12 @@ export default function App() {
   );
 
   function printNow() {
-    setViewMode('preview');
+    setViewMode((previous) => {
+      if (printRestoreRef.current === null) {
+        printRestoreRef.current = previous;
+      }
+      return 'preview';
+    });
     setPendingPrint(true);
   }
 
@@ -337,10 +360,48 @@ export default function App() {
 
   useEffect(() => {
     if (!pendingPrint) {
-      return;
+      return undefined;
     }
-    setPendingPrint(false);
-    window.print();
+    let cancelled = false;
+    let timer = null;
+    let frame = 0;
+    const finish = () => {
+      if (cancelled) {
+        return;
+      }
+      cancelled = true;
+      setPendingPrint(false);
+      window.print();
+      const restore = printRestoreRef.current;
+      printRestoreRef.current = null;
+      if (restore && restore !== 'preview') {
+        setViewMode(restore);
+      }
+    };
+    const waitLayout = async () => {
+      try {
+        await document.fonts?.ready;
+      } catch (_e) {}
+      if (cancelled) {
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(finish);
+      });
+      timer = setTimeout(() => {
+        if (!cancelled) {
+          finish();
+        }
+      }, 300);
+    };
+    waitLayout();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
   }, [pendingPrint, viewMode]);
 
   useKeyboardShortcuts({
@@ -354,33 +415,54 @@ export default function App() {
   const [sync, setSync] = useState({ editor: null, preview: null });
   const syncNonce = useRef(0);
   const syncPausedUntil = useRef(0);
+  const syncFrame = useRef(0);
+  const pendingSync = useRef(null);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(syncFrame.current);
+    },
+    [],
+  );
 
   const ask = useCallback(
     (from) => (ratio) => {
       if (Date.now() < syncPausedUntil.current) {
         return;
       }
-      syncNonce.current += 1;
-      setSync((previous) => ({
-        ...previous,
+      pendingSync.current = { from, ratio };
+      if (syncFrame.current) {
+        return;
+      }
+      syncFrame.current = requestAnimationFrame(() => {
+        syncFrame.current = 0;
+        const pending = pendingSync.current;
+        pendingSync.current = null;
+        if (!pending || Date.now() < syncPausedUntil.current) {
+          return;
+        }
+        syncNonce.current += 1;
+        setSync((previous) => ({
+          ...previous,
 
-        editor:
-          from === 'preview'
-            ? {
-                offset: offsetAtRatio(markdownRef.current, ratio),
-                nonce: syncNonce.current,
-                source: markdownRef.current,
-              }
-            : null,
-        preview:
-          from === 'editor'
-            ? {
-                offset: offsetAtRatio(markdownRef.current, ratio),
-                nonce: syncNonce.current,
-                source: markdownRef.current,
-              }
-            : null,
-      }));
+          editor:
+            pending.from === 'preview'
+              ? {
+                  offset: offsetAtRatio(markdownRef.current, pending.ratio),
+                  nonce: syncNonce.current,
+                  source: markdownRef.current,
+                }
+              : null,
+          preview:
+            pending.from === 'editor'
+              ? {
+                  offset: offsetAtRatio(markdownRef.current, pending.ratio),
+                  nonce: syncNonce.current,
+                  source: markdownRef.current,
+                }
+              : null,
+        }));
+      });
     },
     [],
   );
@@ -445,9 +527,6 @@ export default function App() {
     [sync.preview, markdown],
   );
 
-  const [variants, setVariants] = useLocalStorage('cv_variants', []);
-  const [activeVariantId, setActiveVariantId] = useState(null);
-
   const openVariant = useCallback(
     (id, content) => {
       const found = variants.find((variant) => variant.id === id);
@@ -455,13 +534,13 @@ export default function App() {
       if (text === undefined) {
         return;
       }
-      setMarkdown(text);
-      setLastSavedMarkdown(text);
-      setActiveVariantId(id);
-      setCurrentDraftId(null);
-      setCurrentDraftName(found?.name || '');
+      loadDocument(text, {
+        variantId: id,
+        name: found?.name || '',
+        saved: true,
+      });
     },
-    [variants, setMarkdown],
+    [variants, loadDocument],
   );
 
   const saveVariant = useCallback(
@@ -643,7 +722,7 @@ export default function App() {
               data-tour="palette"
               onClick={() => setPaletteOpen(true)}
               title={`${t.cmdTitle} (Ctrl+K)`}
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent)]"
+              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent)] hover:text-[var(--ui-accent-text)]"
             >
               <Command className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden laptop:inline">{t.cmdTitle}</span>
@@ -658,7 +737,7 @@ export default function App() {
                 title={t.stylesTab}
                 className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition ${
                   activeSidebar === 'styles'
-                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]'
+                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]'
                     : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'
                 }`}
               >
@@ -670,7 +749,7 @@ export default function App() {
                 title={t.atsScoreTab}
                 className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition ${
                   activeSidebar === 'ats'
-                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]'
+                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]'
                     : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'
                 }`}
               >
@@ -697,7 +776,7 @@ export default function App() {
                 title={t.variantsTab}
                 className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition ${
                   activeSidebar === 'variants'
-                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]'
+                    ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]'
                     : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'
                 }`}
               >
@@ -719,7 +798,7 @@ export default function App() {
                 data-tour="ai"
                 onClick={() => setAiOpen(true)}
                 title={t.aiAssistantTitle}
-                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-accent)]/30 bg-[var(--ui-accent-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)] hover:text-[var(--ui-text-inverse)]"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-accent)]/30 bg-[var(--ui-accent-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)] hover:text-[var(--ui-text-inverse)]"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />{' '}
                 <span className="hidden laptop:inline">{t.aiAssistantTitle}</span>
@@ -727,7 +806,7 @@ export default function App() {
               <button
                 onClick={() => setImportOpen(true)}
                 title={t.importTitle}
-                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent)]"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)]"
               >
                 <FileUp className="w-3.5 h-3.5 shrink-0" />{' '}
                 <span className="hidden laptop:inline">{t.importTitle}</span>
@@ -738,7 +817,7 @@ export default function App() {
                   setLetterOpen(true);
                 }}
                 title={t.letterTitle}
-                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent)]"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text-tertiary)] transition hover:border-[var(--ui-accent-border)] hover:text-[var(--ui-accent-text)]"
               >
                 <FileText className="w-3.5 h-3.5 shrink-0" />{' '}
                 <span className="hidden laptop:inline">{t.letterTitle}</span>
@@ -794,7 +873,7 @@ export default function App() {
                 onClick={() => updateCheck.reveal()}
                 title={`${updateCheck.updateInfo.aheadBy} ${t.updateCommitsPending}`}
                 aria-label={`${updateCheck.updateInfo.aheadBy} ${t.updateCommitsPending}`}
-                className="update-badge-pulse flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-xs font-medium text-[var(--ui-accent)] transition hover:border-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)]"
+                className="update-badge-pulse flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] px-2 py-1.5 text-xs font-medium text-[var(--ui-accent-text)] transition hover:border-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)]"
               >
                 <Bell className="h-3.5 w-3.5 shrink-0" />
                 <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ui-accent)] px-1 text-[10px] font-semibold leading-none text-[var(--ui-text-inverse)]">
@@ -977,6 +1056,7 @@ export default function App() {
                 syncRequest={editorSyncRequest}
                 onCursorOffset={reportCursor}
                 highlightRange={pickedRange}
+                documentVersion={documentVersion}
               />
             </div>
           )}
@@ -1010,6 +1090,7 @@ export default function App() {
                 aiEnabled={aiSettings.enabled}
                 aiSettings={aiSettings}
                 onPageCount={readPreviewPageCount}
+                documentVersion={documentVersion}
               />
             </div>
           )}
@@ -1077,7 +1158,7 @@ export default function App() {
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onImport={setMarkdown}
+        onImport={(text) => loadDocument(text, { saved: false })}
         t={t}
         lang={lang}
         isUnsaved={isUnsaved}

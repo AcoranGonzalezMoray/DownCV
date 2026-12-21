@@ -1,19 +1,10 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { X } from 'lucide-react';
+import useModalFocus from '../hooks/useModalFocus';
 
 export default function MobilePanel({ open, title, closeLabel, onClose, children }) {
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const rootRef = useRef(null);
+  useModalFocus({ open, containerRef: rootRef, onClose });
 
   if (!open) {
     return null;
@@ -21,6 +12,7 @@ export default function MobilePanel({ open, title, closeLabel, onClose, children
 
   return (
     <div
+      ref={rootRef}
       className="mobile-overlay fixed inset-0 z-[70] no-print"
       role="dialog"
       aria-modal="true"

@@ -28,7 +28,7 @@ import {
   FileDown,
   Settings2,
 } from 'lucide-react';
-import { hashMarkdown, toHistoryRecord } from '../utils/atsPdfHistory';
+import { hashLayout, hashMarkdown, toHistoryRecord } from '../utils/atsPdfHistory';
 import { applyFix, applyAllFixes, canApplyFix, pendingFixes } from '../utils/markdownFixes';
 import { diffLines, diffStats, scoreTrend } from '../utils/evaluationDiff';
 import { matchJobDescription } from '../utils/jobMatcher';
@@ -45,7 +45,7 @@ const round2 = (value) => Math.round(value * 100) / 100;
 
 const scoreClasses = (score) => {
   if (score >= 85) {
-    return 'text-[var(--ui-accent)] border-[var(--ui-accent)]/30 bg-[var(--ui-accent-muted)]';
+    return 'text-[var(--ui-accent-text)] border-[var(--ui-accent)]/30 bg-[var(--ui-accent-muted)]';
   }
   if (score >= 70) {
     return 'text-amber-400 border-amber-400/30 bg-amber-400/10';
@@ -198,7 +198,7 @@ function CheckRow({ check, onFix, canFix, fixLabel }) {
                 key={index}
                 className="text-[10px] leading-relaxed text-[var(--ui-text-tertiary)]"
               >
-                <ArrowRight className="w-3 h-3 inline text-[var(--ui-accent)]" /> {example}
+                <ArrowRight className="w-3 h-3 inline text-[var(--ui-accent-text)]" /> {example}
               </li>
             ))}
           </ul>
@@ -207,7 +207,7 @@ function CheckRow({ check, onFix, canFix, fixLabel }) {
           <button
             type="button"
             onClick={onFix}
-            className="mt-1 inline-flex items-center gap-1 rounded border border-[var(--ui-accent)]/40 px-1.5 py-0.5 text-[10px] font-medium text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/10"
+            className="mt-1 inline-flex items-center gap-1 rounded border border-[var(--ui-accent)]/40 px-1.5 py-0.5 text-[10px] font-medium text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/10"
           >
             <Wand2 className="w-3 h-3" /> {fixLabel}
           </button>
@@ -217,7 +217,16 @@ function CheckRow({ check, onFix, canFix, fixLabel }) {
   );
 }
 
-function EvaluationDetails({ record, previous, t, stale, rulesStale, showDiff, onToggleDiff }) {
+function EvaluationDetails({
+  record,
+  previous,
+  t,
+  stale,
+  layoutStale,
+  rulesStale,
+  showDiff,
+  onToggleDiff,
+}) {
   const date = new Date(record.createdAt);
   return (
     <div className="mt-2 space-y-3 border-l-2 border-[var(--ui-border-primary)] pl-3">
@@ -238,6 +247,11 @@ function EvaluationDetails({ record, previous, t, stale, rulesStale, showDiff, o
           {stale && (
             <div className="flex items-center gap-1 text-amber-400">
               <AlertTriangle className="w-3 h-3" /> {t.atsPdfStale}
+            </div>
+          )}
+          {layoutStale && (
+            <div className="flex items-center gap-1 text-amber-400">
+              <AlertTriangle className="w-3 h-3" /> {t.atsPdfLayoutStale}
             </div>
           )}
           {rulesStale && (
@@ -314,6 +328,7 @@ export default function ATSAnalyzer({
   const setJobDesc = onJobBriefChange || (() => {});
 
   const currentHash = hashMarkdown(markdown || '');
+  const currentLayoutHash = hashLayout(styles);
   const latest = history[0] || null;
   const trend = useMemo(() => scoreTrend(history), [history]);
   const needsFit = latest && latest.pageCount > 1;
@@ -322,6 +337,11 @@ export default function ATSAnalyzer({
     () => (customRules.length > 0 ? customRulesSignature(customRules) : ''),
     [customRules],
   );
+  const latestSourceStale = Boolean(latest) && latest.sourceHash !== currentHash;
+  const latestLayoutStale =
+    Boolean(latest) && Boolean(latest.layoutHash) && latest.layoutHash !== currentLayoutHash;
+  const latestRulesStale = Boolean(latest) && (latest.rulesSignature || '') !== rulesSignature;
+  const latestStale = latestSourceStale || latestLayoutStale || latestRulesStale;
 
   const pushRecord = (record) => {
     setHistory((previous) => {
@@ -374,6 +394,14 @@ export default function ATSAnalyzer({
       const next = result.changed ? result.styles : base;
 
       if (!layoutMoved(styles, next)) {
+        const reachedTarget =
+          result.reached === true || (Number.isFinite(result.pages) && result.pages <= 1);
+        if (reachedTarget) {
+          setFitWatch(null);
+          setNotice(null);
+          setStatus('idle');
+          return;
+        }
         setError(t.atsPdfFitImpossible);
         setStatus('error');
         return;
@@ -440,6 +468,7 @@ export default function ATSAnalyzer({
       t,
       sourceMarkdown: markdown,
       title: currentDraftName || t.atsPreviewTitle,
+      lang,
     });
   };
 
@@ -453,8 +482,10 @@ export default function ATSAnalyzer({
     setFitWatch(null);
   };
 
+  const fixLang = latest?.cvLang || lang;
+
   const applyCheckFix = async (check) => {
-    const result = applyFix(markdown, check.fix, lang);
+    const result = applyFix(markdown, check.fix, fixLang);
     if (!result) {
       return;
     }
@@ -463,7 +494,7 @@ export default function ATSAnalyzer({
   };
 
   const applyEveryFix = async () => {
-    const result = applyAllFixes(markdown, latest?.checks, lang);
+    const result = applyAllFixes(markdown, latest?.checks, fixLang);
     if (!result.applied.length) {
       return;
     }
@@ -475,8 +506,8 @@ export default function ATSAnalyzer({
   const busy = status === 'running' || status === 'fitting';
 
   const batchFixes = useMemo(
-    () => (latest ? pendingFixes(markdown, latest.checks, lang) : []),
-    [latest, markdown, lang],
+    () => (latest && !latestStale ? pendingFixes(markdown, latest.checks, fixLang) : []),
+    [latest, latestStale, markdown, fixLang],
   );
 
   return (
@@ -484,7 +515,7 @@ export default function ATSAnalyzer({
       <div className="p-4 bg-[var(--ui-bg-secondary)] border-l border-[var(--ui-border-primary)] h-full overflow-y-auto space-y-5 text-[var(--ui-text-secondary)] no-print">
         <div className="flex items-center justify-between pb-3 border-b border-[var(--ui-border-primary)]">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[var(--ui-accent)]" />
+            <ShieldCheck className="w-5 h-5 text-[var(--ui-accent-text)]" />
             <h2 className="font-semibold text-sm text-[var(--ui-text-primary)]">{t.atsPdfTitle}</h2>
           </div>
           <div className="flex items-center gap-1.5">
@@ -493,7 +524,7 @@ export default function ATSAnalyzer({
               onClick={() => setRulesOpen(true)}
               title={t.atsRulesOpen}
               aria-label={t.atsRulesOpen}
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] p-2 text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15"
+              className="inline-flex items-center justify-center rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] p-2 text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15"
             >
               <Settings2 className="w-3.5 h-3.5" />
             </button>
@@ -521,7 +552,7 @@ export default function ATSAnalyzer({
           <div className="space-y-4 pt-1">
             <div className="space-y-1.5">
               <label className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-tertiary)]">
-                <Target className="w-3 h-3 text-[var(--ui-accent)]" /> {t.jobMatcherSeniority}
+                <Target className="w-3 h-3 text-[var(--ui-accent-text)]" /> {t.jobMatcherSeniority}
               </label>
               <div className="grid grid-cols-3 gap-1 text-[11px]">
                 {[
@@ -533,7 +564,7 @@ export default function ATSAnalyzer({
                     key={lvl.id}
                     type="button"
                     onClick={() => setTargetLevel(lvl.id)}
-                    className={`rounded border px-1 py-1 text-center font-medium transition ${targetLevel === lvl.id ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-muted)] text-[var(--ui-accent)]' : 'border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'}`}
+                    className={`rounded border px-1 py-1 text-center font-medium transition ${targetLevel === lvl.id ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)]' : 'border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] text-[var(--ui-text-tertiary)] hover:text-[var(--ui-text-primary)]'}`}
                   >
                     {lvl.label}
                   </button>
@@ -648,7 +679,7 @@ export default function ATSAnalyzer({
                   <button
                     type="button"
                     onClick={() => onRequestLetter({ jobDescription: jobDesc, jobMatch })}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15"
                   >
                     <FileSignature className="w-3.5 h-3.5" /> {t.jobMatcherWriteLetter}
                   </button>
@@ -667,7 +698,7 @@ export default function ATSAnalyzer({
                 type="button"
                 onClick={() => runEvaluation()}
                 disabled={busy}
-                className="w-full flex items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-sm font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-60 disabled:cursor-progress"
+                className="w-full flex items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-sm font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-60 disabled:cursor-progress"
               >
                 {busy ? (
                   <>
@@ -744,22 +775,34 @@ export default function ATSAnalyzer({
               </p>
             )}
 
-            {status === 'error' && (
-              <p className="text-xs text-red-400 flex items-start gap-2">
+            {(status === 'error' || importStatus === 'error') && error && (
+              <p className="text-xs text-red-400 flex items-start gap-2" role="alert">
                 <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {error}
               </p>
             )}
 
             {latest && latest.cvLang && latest.cvLang !== lang && (
               <p className="text-[11px] text-[var(--ui-text-tertiary)] flex items-start gap-2 rounded border border-[var(--ui-border-primary)] px-2 py-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0 text-[var(--ui-accent)]" />
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0 text-[var(--ui-accent-text)]" />
                 {latest.cvLang === 'es' ? t.atsPdfCvIsSpanish : t.atsPdfCvIsEnglish}
               </p>
             )}
 
-            {latest && (latest.rulesSignature || '') !== rulesSignature && (
+            {latestRulesStale && (
               <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsRulesStale}
+              </p>
+            )}
+
+            {latestSourceStale && (
+              <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsPdfEvaluationStale}
+              </p>
+            )}
+
+            {latestLayoutStale && (
+              <p className="text-[11px] text-amber-400 flex items-start gap-2 rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" /> {t.atsPdfLayoutStale}
               </p>
             )}
 
@@ -826,7 +869,8 @@ export default function ATSAnalyzer({
                 <section className="rounded-xl border border-[var(--ui-border-primary)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-secondary)]">
-                      <Target className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.atsGapsTitle}
+                      <Target className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" />{' '}
+                      {t.atsGapsTitle}
                     </h3>
                     <button
                       type="button"
@@ -867,7 +911,11 @@ export default function ATSAnalyzer({
                     <CheckRow
                       key={check.id || check.title}
                       check={check}
-                      canFix={Boolean(check.fix) && canApplyFix(markdown, check.fix, lang)}
+                      canFix={
+                        !latestStale &&
+                        Boolean(check.fix) &&
+                        canApplyFix(markdown, check.fix, fixLang)
+                      }
                       fixLabel={
                         t[
                           check.fix?.type === 'insertContact'
@@ -885,7 +933,7 @@ export default function ATSAnalyzer({
                     type="button"
                     onClick={applyEveryFix}
                     disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-60 disabled:cursor-progress"
+                    className="w-full flex items-center justify-center gap-2 rounded-lg border border-[var(--ui-accent)]/40 bg-[var(--ui-accent-muted)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-text)] transition hover:bg-[var(--ui-accent)]/15 disabled:opacity-60 disabled:cursor-progress"
                   >
                     {busy ? (
                       <>
@@ -893,7 +941,8 @@ export default function ATSAnalyzer({
                       </>
                     ) : (
                       <>
-                        <Wand2 className="w-3.5 h-3.5" /> {t.atsPdfFixAll} ({batchFixes.length})
+                        <Wand2 className="w-3.5 h-3.5" />{' '}
+                        {t.atsPdfFixAll.replace('{n}', String(batchFixes.length))}
                       </>
                     )}
                   </button>
@@ -905,7 +954,8 @@ export default function ATSAnalyzer({
               <section className="rounded-xl border border-[var(--ui-border-primary)] p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-text-secondary)]">
-                    <FileText className="w-3.5 h-3.5 text-[var(--ui-accent)]" /> {t.atsImportTitle}
+                    <FileText className="w-3.5 h-3.5 text-[var(--ui-accent-text)]" />{' '}
+                    {t.atsImportTitle}
                   </h3>
                   <button
                     type="button"
@@ -960,9 +1010,11 @@ export default function ATSAnalyzer({
                   {history.map((record, index) => {
                     const isOpen = openId === record.id;
                     const markdownStale = record.sourceHash !== currentHash;
+                    const layoutStale =
+                      Boolean(record.layoutHash) && record.layoutHash !== currentLayoutHash;
                     const recordRulesSignature = record.rulesSignature || '';
                     const rulesStale = recordRulesSignature !== rulesSignature;
-                    const stale = markdownStale || rulesStale;
+                    const stale = markdownStale || layoutStale || rulesStale;
                     return (
                       <li key={record.id}>
                         <button
@@ -998,6 +1050,7 @@ export default function ATSAnalyzer({
                             previous={history[index + 1] || null}
                             t={t}
                             stale={markdownStale}
+                            layoutStale={layoutStale}
                             rulesStale={rulesStale}
                             showDiff={showDiff}
                             onToggleDiff={() => setShowDiff((value) => !value)}

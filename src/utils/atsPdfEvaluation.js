@@ -1,7 +1,7 @@
 import { translations } from '../data/translations';
 import { extractPdfText } from './pdfText';
 import { getPdfArtifact } from './pdfArtifact';
-import { hashMarkdown } from './atsPdfHistory';
+import { hashLayout, hashMarkdown } from './atsPdfHistory';
 import { listSections } from './markdownSections';
 import { exportFilename } from './exportName';
 import { CHECK_POINTS, TOTAL_POINTS } from './atsBaseRules';
@@ -171,11 +171,13 @@ export function detectCvLanguage(text, { minWords = 15 } = {}) {
   if (flat.split(/\s+/).filter(Boolean).length < minWords) {
     return null;
   }
-  const score = (list) =>
-    list.reduce(
+  const score = (list) => {
+    const normalized = [...new Set(list.map((word) => stripAccents(word.toLowerCase())))];
+    return normalized.reduce(
       (total, word) => total + (new RegExp(`\\b${escapeRegExp(word)}`).test(flat) ? 1 : 0),
       0,
     );
+  };
   const spanish = score(LANGUAGE_MARKERS.es);
   const english = score(LANGUAGE_MARKERS.en);
   if (spanish === english) {
@@ -207,14 +209,24 @@ const OPEN_WORD = '(?:present|actualidad|presente|now|hoy|current|actual)';
 const SEPARATOR = /^\s*(?:[-–—/|]|\bto\b|\ba\b|hasta|al)\s*$/i;
 const OPEN_TAIL = new RegExp(`^\\s*(?:[-–—/|]\\s*)?${OPEN_WORD}\\b`, 'i');
 
-const tokenAt = (year, month = 0) => year * 12 + month;
+const tokenAt = (year, month = 1) => year * 12 + month;
 const tokenRe = new RegExp(
-  `(${MONTH_WORD})\\s+((?:19|20)\\d{2})|\\b(\\d{1,2})\\/((?:19|20)\\d{2})\\b|\\b((?:19|20)\\d{2})\\b`,
+  `\\b(${MONTH_WORD})\\s+((?:19|20)\\d{2})\\b|\\b(\\d{1,2})[\\/.-]((?:19|20)\\d{2})\\b|\\b((?:19|20)\\d{2})\\b`,
   'gi',
 );
 
 const monthNumber = (word) =>
   MONTH_NUMBERS[stripAccents(String(word).toLowerCase()).slice(0, 3)] || 0;
+
+const validMonth = (value) => Number.isInteger(value) && value >= 1 && value <= 12;
+
+const nowParts = (now) => {
+  if (typeof now === 'number' && Number.isFinite(now)) {
+    return { year: Math.trunc(now), month: 12 };
+  }
+  const date = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+};
 
 function dateTokens(text) {
   const source = String(text || '');
@@ -224,23 +236,29 @@ function dateTokens(text) {
   while (match) {
     const [, monthName, monthYear, numericMonth, numericYear, plainYear] = match;
     if (monthName) {
-      tokens.push({
-        at: tokenAt(Number(monthYear), monthNumber(monthName)),
-        year: Number(monthYear),
-        raw: match[0].trim(),
-        style: 'names',
-        start: match.index,
-        end: match.index + match[0].length,
-      });
+      const month = monthNumber(monthName);
+      if (validMonth(month)) {
+        tokens.push({
+          at: tokenAt(Number(monthYear), month),
+          year: Number(monthYear),
+          raw: match[0].trim(),
+          style: 'names',
+          start: match.index,
+          end: match.index + match[0].length,
+        });
+      }
     } else if (numericMonth) {
-      tokens.push({
-        at: tokenAt(Number(numericYear), Number(numericMonth)),
-        year: Number(numericYear),
-        raw: match[0].trim(),
-        style: 'numeric',
-        start: match.index,
-        end: match.index + match[0].length,
-      });
+      const month = Number(numericMonth);
+      if (validMonth(month)) {
+        tokens.push({
+          at: tokenAt(Number(numericYear), month),
+          year: Number(numericYear),
+          raw: match[0].trim(),
+          style: 'numeric',
+          start: match.index,
+          end: match.index + match[0].length,
+        });
+      }
     } else if (plainYear) {
       tokens.push({
         at: tokenAt(Number(plainYear)),
@@ -256,15 +274,15 @@ function dateTokens(text) {
   return tokens;
 }
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 const uniqueMatches = (text, pattern) => {
   pattern.lastIndex = 0;
   return [...new Set((String(text || '').match(pattern) || []).map((hit) => hit.trim()))];
 };
 
-export function analyseDates(text, { now = CURRENT_YEAR } = {}) {
+export function analyseDates(text, { now = new Date() } = {}) {
   const source = String(text || '');
+  const current = nowParts(now);
+  const currentToken = tokenAt(current.year, current.month);
   const tokens = dateTokens(source);
   const ranges = [];
   const sourceStyles = new Set();
@@ -288,7 +306,7 @@ export function analyseDates(text, { now = CURRENT_YEAR } = {}) {
     if (openTail) {
       ranges.push({
         from: from.at,
-        to: tokenAt(now, 11),
+        to: currentToken,
         open: true,
         raw: `${from.raw} - Present`,
       });
@@ -296,7 +314,7 @@ export function analyseDates(text, { now = CURRENT_YEAR } = {}) {
     }
   }
 
-  const future = ranges.filter((range) => range.to > tokenAt(now, 11));
+  const future = ranges.filter((range) => Math.max(range.from, range.to) > currentToken);
 
   const styles = [...new Set([...sourceStyles].filter((style) => style !== 'years'))];
   const overlaps = [];
@@ -343,25 +361,51 @@ export function findDuplicateBullets(bullets) {
 }
 
 export function findWeakPhrases(text) {
-  const flat = stripAccents(String(text || '').toLowerCase());
-  const found = new Map();
+  const flat = stripAccents(String(text || '').toLowerCase())
+    .replace(/\bdel\b/g, 'de el')
+    .replace(/\bal\b/g, 'a el');
+  const candidates = [];
+  const seen = new Set();
   for (const lang of ['en', 'es']) {
     const rewrites = PHRASE_REWRITES[lang] || {};
     for (const phrase of WEAK_PHRASES[lang]) {
       const needle = stripAccents(phrase.toLowerCase());
-      const hits = flat.split(needle).length - 1;
-      if (hits <= 0) {
+      if (!needle || seen.has(needle)) {
         continue;
       }
-      const entry = found.get(phrase);
-      if (entry) {
-        entry.count += hits;
-        continue;
-      }
-      found.set(phrase, { phrase, count: hits, rewrite: rewrites[phrase] || null });
+      seen.add(needle);
+      candidates.push({ phrase, needle, rewrite: rewrites[phrase] || null });
     }
   }
-  return [...found.values()].sort((a, b) => b.count - a.count);
+  candidates.sort((a, b) => b.needle.length - a.needle.length);
+
+  const occupied = [];
+  const found = [];
+  for (const { phrase, needle, rewrite } of candidates) {
+    const pattern = new RegExp(
+      `(?<![\\p{L}\\p{N}])${escapeRegExp(needle).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`,
+      'gu',
+    );
+    let count = 0;
+    let match = pattern.exec(flat);
+    while (match) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (end === start) {
+        pattern.lastIndex += 1;
+      } else {
+        if (!occupied.some((item) => start < item.end && end > item.start)) {
+          occupied.push({ start, end });
+          count += 1;
+        }
+      }
+      match = pattern.exec(flat);
+    }
+    if (count > 0) {
+      found.push({ phrase, count, rewrite });
+    }
+  }
+  return found.sort((a, b) => b.count - a.count);
 }
 
 const EXOTIC_RE =
@@ -424,19 +468,115 @@ export function analyseFilename(markdown) {
   return { name, problems };
 }
 
+const candidateName = (text) => {
+  const source = String(text || '');
+  const heading = source.match(/^#{1,6}\s+(.+)$/m);
+  if (heading) {
+    return heading[1];
+  }
+  return (
+    source
+      .split('\n')
+      .map((line) => line.trim())
+      .find(
+        (line) =>
+          line &&
+          line.length <= 60 &&
+          !/[@|]|\d{3}|https?:|www\.|linkedin|github/i.test(line) &&
+          line.split(/\s+/).length <= 6 &&
+          /[A-Za-zÀ-ÿ]{2,}/.test(line),
+      ) || ''
+  );
+};
+
+export function analyseImportedFilename(fileName, text) {
+  const raw = String(fileName || '').trim();
+  const withoutExt = raw.replace(/\.[^.]+$/, '');
+  const who = stripAccents(candidateName(text).toLowerCase())
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  const problems = [];
+  if (!withoutExt) {
+    problems.push('missing-file');
+  }
+  if (/\s/.test(raw)) {
+    problems.push('spaces');
+  }
+  const tokens = withoutExt.split(/[_.-]+/).filter(Boolean);
+  if (tokens.some((token) => FILENAME_NOISE.has(token.toLowerCase()) || /^v\d+$/i.test(token))) {
+    problems.push('version-marker');
+  }
+  if (!who || !withoutExt.toLowerCase().includes(who.split('_')[0])) {
+    problems.push('no-name');
+  }
+  return { name: raw, problems };
+}
+
 const MAX_HEADING_CHARS = 32;
 const MAX_LONG_HEADING_CHARS = 60;
 
 const ALL_SECTIONS = SECTIONS.en.concat(SECTIONS.es);
+
+const JOB_TITLE_RE =
+  /^(?:(?:senior|sr\.?|junior|jr\.?|lead|staff|principal|head|chief|associate|assistant|executive|interim|technical|product|project|program|engineering|marketing|sales|operations|finance|data|software|backend|frontend|full[- ]?stack|devops|cloud|security|qa)\s+){0,3}(?:engineer|developer|designer|manager|management|analyst|consultant|architect|scientist|specialist|coordinator|director|owner|officer|intern|tester|administrator|technician|strategist|lead)\b/i;
+
+const headingText = (raw) =>
+  String(raw || '')
+    .trim()
+    .replace(/^#{1,6}\s*/, '')
+    .trim();
+
+function isSectionTitleText(clean, markdown) {
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (markdown) {
+    return true;
+  }
+  const letters = clean.replace(/[^A-Za-zÀ-ÿ]/g, '');
+  if (letters.length < 3) {
+    return false;
+  }
+  const allCaps = letters === letters.toUpperCase();
+  if (allCaps || words.length === 1) {
+    return true;
+  }
+  const titleCase =
+    /^[A-ZÀ-Ý]/.test(clean) &&
+    words.every(
+      (word) => /^[A-ZÀ-Ý0-9]/.test(word) || /^(?:and|or|de|del|of|the|y|e|o|&)$/i.test(word),
+    );
+  return titleCase && words.length <= 6;
+}
+
+function sectionForLine(raw) {
+  const line = String(raw || '').trim();
+  if (!line || BULLET_RE.test(line)) {
+    return null;
+  }
+  const clean = headingText(line);
+  if (!clean || clean.length > MAX_LONG_HEADING_CHARS || /[.,;:!?]$/.test(clean)) {
+    return null;
+  }
+  if (JOB_TITLE_RE.test(clean)) {
+    return null;
+  }
+  const section = ALL_SECTIONS.find((candidate) => candidate.re.test(clean));
+  if (!section) {
+    return null;
+  }
+  return isSectionTitleText(clean, /^#{1,6}\s/.test(line)) ? section : null;
+}
 
 function isHeadingLine(raw) {
   const line = String(raw || '').trim();
   if (!line || BULLET_RE.test(line)) {
     return false;
   }
-  const clean = line.replace(/^#{1,6}\s*/, '').trim();
-  if (!clean || /[.,;:!?]$/.test(clean)) {
+  const clean = headingText(line);
+  if (!clean || /[.,;:!?]$/.test(clean) || JOB_TITLE_RE.test(clean)) {
     return false;
+  }
+  if (sectionForLine(line)) {
+    return true;
   }
   const letters = clean.replace(/[^A-Za-zÀ-ÿ]/g, '');
   if (letters.length < 3) {
@@ -458,7 +598,7 @@ export function splitIntoSections(text) {
   const sections = { intro: [] };
   let current = 'intro';
   for (const raw of String(text || '').split('\n')) {
-    const match = isHeadingLine(raw) ? ALL_SECTIONS.find((section) => section.re.test(raw)) : null;
+    const match = sectionForLine(raw);
     if (match) {
       current = match.key;
       sections[current] = sections[current] || [];
@@ -474,6 +614,14 @@ const PHONE_RE = /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{3,4}\b/
 const PROFILE_RE = /(linkedin\.com|github\.com|behance\.net|https?:\/\/|www\.)/i;
 const METRIC_RE =
   /(\d+\s?%|\$\s?\d+|\b\d+([.,]\d+)?\s?(k|m|mm|millones|thousand|million)\b|\b\d{2,}\b)/gi;
+const METRIC_MASK_PATTERNS = [
+  new RegExp(EMAIL_RE.source, 'gi'),
+  new RegExp(PHONE_RE.source, 'g'),
+  /\b(?:https?:\/\/|www\.)[^\s)]+/gi,
+  /\b\d{1,2}[\/.-]\d{1,2}[\/.-](?:19|20)\d{2}\b/g,
+  /\b(?:19|20)\d{2}[\/.-]\d{1,2}[\/.-]\d{1,2}\b/g,
+  new RegExp(tokenRe.source, 'gi'),
+];
 const RESIDUE_RE =
   /(\*\*|__|\]\(https?:|<div|<span|<table|&#\d+;|&amp;|&nbsp;|^\s{0,3}#{1,6}\s|\|\s*[-:]{2,})/m;
 const MAX_STORED_TEXT = 8000;
@@ -509,13 +657,33 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const stripAccents = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 function collect(list, text) {
-  const haystack = stripAccents(text.toLowerCase());
-  return list.filter((word) =>
-    new RegExp(`\\b${escapeRegExp(stripAccents(word).toLowerCase())}\\b`, 'i').test(haystack),
-  );
+  const haystack = stripAccents(String(text || '').toLowerCase());
+  const seen = new Set();
+  const found = [];
+  for (const word of list) {
+    const key = stripAccents(String(word).toLowerCase());
+    if (seen.has(key)) {
+      continue;
+    }
+    if (new RegExp(`\\b${escapeRegExp(key)}\\b`, 'i').test(haystack)) {
+      seen.add(key);
+      found.push(word);
+    }
+  }
+  return found;
 }
 
-const metricMatches = (text) => String(text || '').match(new RegExp(METRIC_RE.source, 'gi')) || [];
+function sanitizeMetricText(text) {
+  let masked = String(text || '');
+  for (const pattern of METRIC_MASK_PATTERNS) {
+    pattern.lastIndex = 0;
+    masked = masked.replace(pattern, (hit) => ' '.repeat(hit.length));
+  }
+  return masked;
+}
+
+const metricMatches = (text) =>
+  sanitizeMetricText(text).match(new RegExp(METRIC_RE.source, 'gi')) || [];
 const hasMetric = (text) => metricMatches(text).length > 0;
 
 const STOP_WORDS = new Set([
@@ -683,7 +851,14 @@ const longParagraphs = (text) =>
 
 export function evaluatePdfText(
   extraction,
-  { lang = 'en', text: sourceText = '', customRules = [] } = {},
+  {
+    lang = 'en',
+    text: sourceText = '',
+    customRules = [],
+    imported = false,
+    fileName = '',
+    styles = null,
+  } = {},
 ) {
   const t = translations[lang] || translations.en;
   const text = extraction.text || '';
@@ -721,6 +896,7 @@ export function evaluatePdfText(
   const cvLang = detectCvLanguage(text) || lang;
   const verbLexicon = [...ENGLISH_VERBS, ...SPANISH_VERBS];
   const keywordLexicon = [...ATS_KEYWORDS, ...ATS_KEYWORDS_ES];
+  const hasSource = Boolean(String(sourceText || '').trim());
 
   const hasText = charCount >= 200;
   add('text', hasText, t.atsPdfTextLayer, hasText ? t.atsPdfTextLayerPass : t.atsPdfTextLayerFail, {
@@ -745,7 +921,7 @@ export function evaluatePdfText(
   });
 
   const contactFound = [EMAIL_RE.test(text), PHONE_RE.test(text), PROFILE_RE.test(text)];
-  const contactOk = contactFound.filter(Boolean).length >= 2;
+  const contactOk = contactFound.every(Boolean);
   add(
     'contact',
     contactOk,
@@ -812,17 +988,24 @@ export function evaluatePdfText(
     );
     return kept < 0.85;
   });
+  const canCheckHeadings = !imported || hasSource;
   add(
     'headings',
-    judgeable && lostHeadings.length === 0,
+    judgeable && canCheckHeadings && lostHeadings.length === 0,
     t.atsPdfHeadings,
-    lostHeadings.length === 0 ? t.atsPdfHeadingsPass : t.atsPdfHeadingsFail,
+    !canCheckHeadings
+      ? t.atsPdfHeadingsNoSource
+      : lostHeadings.length === 0
+        ? t.atsPdfHeadingsPass
+        : t.atsPdfHeadingsFail,
     {
-      examples: [
-        `${sourceHeadings.length - lostHeadings.length}/${sourceHeadings.length} ${t.atsPdfHeadingsSeen}.`,
-        ...lostHeadings.slice(0, 4).map((title) => `"${title}"`),
-        t.atsPdfHeadingsExample,
-      ],
+      examples: !canCheckHeadings
+        ? [t.atsPdfHeadingsNoSourceExample]
+        : [
+            `${sourceHeadings.length - lostHeadings.length}/${sourceHeadings.length} ${t.atsPdfHeadingsSeen}.`,
+            ...lostHeadings.slice(0, 4).map((title) => `"${title}"`),
+            t.atsPdfHeadingsExample,
+          ],
     },
   );
 
@@ -874,10 +1057,14 @@ export function evaluatePdfText(
     },
   );
 
-  const filename = sourceText ? analyseFilename(sourceText) : { name: '', problems: [] };
+  const filename = imported
+    ? analyseImportedFilename(fileName, sourceText || text)
+    : sourceText
+      ? analyseFilename(sourceText)
+      : { name: '', problems: [] };
   add(
     'filename',
-    filename.problems.length === 0,
+    (!imported || judgeable) && filename.problems.length === 0,
     t.atsPdfFilename,
     filename.problems.length === 0
       ? filename.name
@@ -1017,11 +1204,15 @@ export function evaluatePdfText(
     },
   );
 
-  const pageWords = (extraction.pages || [])
-    .map((page) => (page.lines || []).join('\n').split(/\s+/).filter(Boolean).length)
-    .filter((count) => count > 0);
-  const densest = pageWords.length ? Math.max(...pageWords) : 0;
-  const densestPage = densest ? pageWords.indexOf(densest) + 1 : 0;
+  const pageWordCounts = (extraction.pages || []).map((page, position) => ({
+    index: Number.isInteger(page?.index) ? page.index : position + 1,
+    words: (page?.lines || []).join('\n').split(/\s+/).filter(Boolean).length,
+  }));
+  const densestEntry = pageWordCounts
+    .filter((page) => page.words > 0)
+    .reduce((best, page) => (!best || page.words > best.words ? page : best), null);
+  const densest = densestEntry?.words || 0;
+  const densestPage = densestEntry?.index || 0;
   const wordsPerPage = densest || (pageCount > 0 ? Math.round(wordCount / pageCount) : wordCount);
   const densityOk = wordsPerPage <= DENSE_WORDS_PER_PAGE;
   const paragraphs = longParagraphs(text);
@@ -1159,6 +1350,7 @@ export function evaluatePdfText(
       (page.lines || []).join('\n').slice(0, MAX_STORED_PAGE_TEXT),
     ),
     sourceHash: hashMarkdown(sourceText || text),
+    layoutHash: !imported && styles ? hashLayout(styles) : '',
   };
 }
 
@@ -1174,6 +1366,8 @@ export async function evaluatePdfFile(file, options = {}) {
     lang,
     text: options.sourceMarkdown || '',
     customRules: options.customRules || [],
+    imported: true,
+    fileName: file.name || '',
   });
   return {
     ...result,
@@ -1196,7 +1390,12 @@ export async function evaluatePdf(markdown, styles, options = {}) {
   }
   const result = evaluatePdfText(
     { ...extraction, pageCount: extraction.pageCount || artifact.pages },
-    { lang, text: markdown, customRules: options.customRules || [] },
+    {
+      lang,
+      text: markdown,
+      customRules: options.customRules || [],
+      styles,
+    },
   );
   return {
     ...result,

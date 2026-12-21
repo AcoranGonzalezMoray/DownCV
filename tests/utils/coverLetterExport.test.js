@@ -59,18 +59,23 @@ describe('coverLetterExport', () => {
       focus: vi.fn(),
       print: vi.fn(),
     };
-    vi.stubGlobal('open', vi.fn(() => win));
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => win),
+    );
 
     expect(printCoverLetter(letter, styles)).toBe(true);
-    expect(win.document.write).toHaveBeenCalledWith(
-      expect.stringContaining('Dear Globex team'),
-    );
+    expect(global.open).toHaveBeenCalledWith('', '_blank', expect.not.stringContaining('noopener'));
+    expect(win.document.write).toHaveBeenCalledWith(expect.stringContaining('Dear Globex team'));
     expect(win.document.close).toHaveBeenCalled();
     expect(win.addEventListener).toHaveBeenCalledWith('load', expect.any(Function));
   });
 
   it('reports a blocked popup instead of throwing', () => {
-    vi.stubGlobal('open', vi.fn(() => null));
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => null),
+    );
     expect(printCoverLetter(letter, styles)).toBe(false);
   });
 });

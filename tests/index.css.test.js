@@ -188,3 +188,62 @@ describe('the bar of actions', () => {
     expect(header).not.toMatch(/hidden laptop:inline">\{v\.label\}/);
   });
 });
+
+describe('focus visibility and text contrast', () => {
+  const block = (selector) => {
+    const start = css.indexOf(selector);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  const token = (blockText, name) => {
+    const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(blockText);
+    return match ? match[1].toLowerCase() : null;
+  };
+  const luminance = (hex) => {
+    const channels = [1, 3, 5].map((index) => {
+      const value = Number.parseInt(hex.slice(index, index + 2), 16) / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const contrast = (foreground, background) => {
+    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (light + 0.05) / (dark + 0.05);
+  };
+
+  it('shows a visible outline for keyboard focus everywhere, even on the sheet', () => {
+    expect(css).toMatch(
+      /(^|\n):focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ui-accent-text\)/,
+    );
+    expect(css).toMatch(/\.cv-paper h3\.cv-section-handle:focus-visible\s*\{/);
+  });
+
+  it('keeps secondary, muted, accent and inverse text at AA contrast in dark mode', () => {
+    const dark = block("[data-theme='dark']");
+    const background = '#111111';
+    expect(contrast(token(dark, '--ui-text-secondary'), background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(dark, '--ui-text-tertiary'), '#1e1e1e')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(dark, '--ui-text-muted'), '#1e1e1e')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(dark, '--ui-accent-text'), background)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(token(dark, '--ui-text-inverse'), token(dark, '--ui-accent')),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(token(dark, '--ui-text-inverse'), token(dark, '--ui-accent-hover')),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps secondary, muted and accent text at AA contrast in light mode', () => {
+    const lightStart = css.indexOf('--ui-bg-primary', css.indexOf("[data-theme='light']"));
+    const light = css.slice(lightStart, css.indexOf('}', lightStart));
+    expect(contrast(token(light, '--ui-text-secondary'), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(light, '--ui-text-tertiary'), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(light, '--ui-text-muted'), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(light, '--ui-accent-text'), '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(token(light, '--ui-text-inverse'), token(light, '--ui-accent')),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(token(light, '--ui-text-inverse'), token(light, '--ui-accent-hover')),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+});

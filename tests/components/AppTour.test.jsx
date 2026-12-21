@@ -126,4 +126,47 @@ describe('AppTour', () => {
       }
     }
   });
+
+  it('fits the tour card to a phone screen and keeps it inside the viewport', () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 375,
+    });
+    try {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        top: 120,
+        left: 300,
+        width: 60,
+        height: 30,
+        right: 360,
+        bottom: 150,
+        x: 300,
+        y: 120,
+      });
+      render(
+        <>
+          <div data-tour="editor" />
+          <AppTour open t={t} onDone={vi.fn()} />
+        </>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: t.tourNext }));
+      const dialog = screen.getByRole('dialog', { name: t.tourEditorTitle });
+      expect(dialog.className).toContain('w-[calc(100vw-1rem)]');
+      expect(dialog.className).not.toContain('w-[440px]');
+      expect(dialog.style.width).toBe('359px');
+      expect(Number.parseFloat(dialog.style.left)).toBeGreaterThanOrEqual(8);
+      expect(
+        Number.parseFloat(dialog.style.left) + Number.parseFloat(dialog.style.width),
+      ).toBeLessThanOrEqual(367);
+      expect(dialog.style.top).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalWidth,
+      });
+    }
+  });
 });

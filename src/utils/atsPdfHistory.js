@@ -8,6 +8,31 @@ const hash = (value) => {
 
 export const hashMarkdown = (markdown) => hash(markdown || '');
 
+const LAYOUT_KEYS = [
+  'fontFamily',
+  'fontSize',
+  'lineHeight',
+  'primaryColor',
+  'textColor',
+  'subtextColor',
+  'borderStyle',
+  'bulletStyle',
+  'marginX',
+  'marginY',
+  'sectionGap',
+  'itemGap',
+];
+
+export const hashLayout = (styles = {}) =>
+  hash(
+    JSON.stringify(
+      LAYOUT_KEYS.reduce((layout, key) => {
+        layout[key] = styles?.[key];
+        return layout;
+      }, {}),
+    ),
+  );
+
 export function toHistoryRecord(evaluation) {
   const record = { ...evaluation };
   delete record.pdf;

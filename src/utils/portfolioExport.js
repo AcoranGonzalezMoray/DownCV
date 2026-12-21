@@ -1,4 +1,5 @@
 import { exportFilename } from './exportName';
+import { safeHref } from './markdownParser';
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -16,10 +17,13 @@ export function inlineHtml(markdown = '') {
     .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>')
     .replace(/(^|[\s(])_([^_\n]+)_/g, '$1<em>$2</em>')
     .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
-    .replace(
-      /\[([^\]\n]+)\]\(([^)\s]+)\)/g,
-      '<a href="$2" class="text-cyan-400 hover:underline" target="_blank" rel="noreferrer">$1</a>',
-    );
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (match, label, rawHref) => {
+      const href = safeHref(rawHref.replace(/&amp;/g, '&'));
+      if (!href) {
+        return label;
+      }
+      return `<a href="${escapeHtml(href)}" class="text-cyan-400 hover:underline" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
   html = html.replace(/\*\*/g, '').replace(/__/g, '');
   return html.replace(
     new RegExp(`${CODE_PLACEHOLDER}([^]+)${CODE_PLACEHOLDER}`, 'g'),
@@ -28,9 +32,40 @@ export function inlineHtml(markdown = '') {
 }
 
 const asciiEntities = (html) =>
-  html.replace(/[\u0080-\uffff]/g, (char) => `&#${char.codePointAt(0)};`);
+  html.replace(/[^\x00-\x7f]/gu, (char) => `&#${char.codePointAt(0)};`);
 
-export function generatePortfolioHtml(markdown = '') {
+const STYLES = `
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: #020617; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.6; }
+  a { color: #22d3ee; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 56rem; margin: 0 auto; padding: 4rem 1.5rem; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; padding-bottom: 2.5rem; border-bottom: 1px solid #1e293b; }
+  h1 { margin: 0; color: #fff; font-size: clamp(2.25rem, 6vw, 3rem); line-height: 1.1; letter-spacing: -0.03em; }
+  .headline { margin: 0.5rem 0 0; color: #22d3ee; font-size: 1.25rem; font-weight: 500; }
+  .contacts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 1rem; color: #94a3b8; font-size: 0.875rem; }
+  .available { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid #065f46; border-radius: 999px; padding: 0.35rem 0.8rem; background: #022c22; color: #34d399; font-size: 0.75rem; font-weight: 600; }
+  main { margin-top: 1rem; }
+  section { margin-top: 3rem; }
+  h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid #1e293b; color: #fff; font-size: 1.25rem; }
+  h2::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #22d3ee; }
+  h3 { margin: 0; color: #fff; font-size: 1rem; }
+  p { margin: 0.5rem 0; color: #cbd5e1; }
+  .stack { display: grid; gap: 1.25rem; }
+  .card { border: 1px solid #1e293b; border-radius: 0.75rem; background: #0f172a; padding: 1.25rem; }
+  ul { margin: 0.75rem 0 0; padding-left: 1.25rem; color: #cbd5e1; }
+  li { margin: 0.25rem 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .chip { border: 1px solid #334155; border-radius: 0.5rem; background: #1e293b; padding: 0.35rem 0.65rem; color: #22d3ee; font-size: 0.75rem; font-weight: 500; }
+  footer { margin-top: 5rem; padding-top: 2rem; border-top: 1px solid #1e293b; text-align: center; color: #64748b; font-size: 0.75rem; }
+  @media print { body { background: #fff; color: #111; } h1, h2, h3 { color: #111; } .card { background: #f8fafc; break-inside: avoid; } p, li { color: #222; } }
+`;
+
+const SECTION_RE =
+  /\b(summary|resumen|profile|perfil|experience|experiencia|education|educaci[oó]n|skills|habilidades|competenc|certific|projects|proyectos|idiomas|languages|about|acerca)\b/i;
+
+function parsePortfolio(markdown) {
   const text = String(markdown || '').trim();
   const lines = text.split('\n').map((line) => line.trim());
 
@@ -40,7 +75,7 @@ export function generatePortfolioHtml(markdown = '') {
 
   for (let i = 0; i < Math.min(lines.length, 8); i++) {
     const line = lines[i];
-    if (!line || SPACER_RE.test(line)) {
+    if (!line || SPACER_RE.test(line) || /^#{2,}\s/.test(line)) {
       continue;
     }
     if (line.startsWith('# ') && name === 'My Portfolio') {
@@ -50,7 +85,7 @@ export function generatePortfolioHtml(markdown = '') {
     } else if (line.includes('@') || line.includes('|') || line.includes('http')) {
       line.split('|').forEach((entry) => {
         const item = entry.trim();
-        if (item) {
+        if (item && !contacts.includes(item)) {
           contacts.push(item);
         }
       });
@@ -59,149 +94,131 @@ export function generatePortfolioHtml(markdown = '') {
 
   const sections = [];
   let currentSection = null;
+  let currentEntry = null;
+  let currentSectionExists = false;
 
   lines.forEach((line) => {
-    if (line.startsWith('### ') || line.startsWith('## ')) {
-      const secTitle = line.replace(/^#{2,3}\s+/, '').trim();
-      currentSection = { title: secTitle, content: [] };
-      sections.push(currentSection);
+    const heading = line.match(/^(#{2,4})\s+(.*)$/);
+    if (heading) {
+      const level = heading[1].length;
+      const headingText = heading[2].trim();
+      const isSection =
+        level === 2 || (level === 3 && (SECTION_RE.test(headingText) || !currentSectionExists));
+      if (isSection) {
+        currentSection = { title: headingText, entries: [], paragraphs: [], bullets: [] };
+        currentEntry = null;
+        currentSectionExists = true;
+        sections.push(currentSection);
+        return;
+      }
+      if (currentSection && level >= 3) {
+        currentEntry = { title: headingText, bullets: [], notes: [] };
+        currentSection.entries.push(currentEntry);
+        return;
+      }
+    }
+    if (!currentSection || !line || SPACER_RE.test(line)) {
       return;
     }
-    if (currentSection && line && !SPACER_RE.test(line)) {
-      currentSection.content.push(line);
+    const bulletMatch = line.match(/^[-*+]\s+(.*)$/);
+    if (bulletMatch) {
+      if (currentEntry) {
+        currentEntry.bullets.push(bulletMatch[1]);
+      } else {
+        currentSection.bullets.push(bulletMatch[1]);
+      }
+      return;
+    }
+    if (currentEntry) {
+      currentEntry.notes.push(line);
+    } else {
+      currentSection.paragraphs.push(line);
     }
   });
 
-  const sectionsHtml = sections
-    .map((sec) => {
-      let bodyHtml = '';
-      const items = sec.content;
+  return { text, name, title, contacts, sections };
+}
 
-      if (/skill|habilidad|competencia|language|idioma/i.test(sec.title)) {
-        const skillsList = items
-          .map((item) => item.replace(/^[-*\u2022]\s*/, '').replace(/^\*\*.*?\*\*:\s*/, ''))
-          .join(', ')
+export function generatePortfolioHtml(markdown = '') {
+  const { text, name, title, contacts, sections } = parsePortfolio(markdown);
+  const spanish = /\b(experiencia|educaci[oó]n|habilidades|resumen|perfil|idiomas)\b/i.test(text);
+  const availableLabel = spanish ? 'Disponible para trabajar' : 'Available for hire';
+  const footerLabel = spanish ? 'Creado y exportado con' : 'Created and exported with';
+  const inline = (value) => inlineHtml(value);
+
+  const sectionsHtml = sections
+    .map((section) => {
+      const isSkills = /skill|habilidad|competencia|language|idioma/i.test(section.title);
+      let bodyHtml = '';
+
+      if (isSkills) {
+        const values = [
+          ...section.paragraphs,
+          ...section.bullets,
+          ...section.entries.flatMap((entry) => [entry.title, ...entry.bullets, ...entry.notes]),
+        ]
+          .map((item) =>
+            item
+              .replace(/^[-*\u2022]\s*/, '')
+              .replace(/^__|__$/g, '')
+              .replace(/^\*\*.*?\*\*:\s*/, ''),
+          )
+          .join(',')
           .split(',')
           .map((value) => value.trim())
           .filter(Boolean);
 
-        bodyHtml = `
-        <div class="flex flex-wrap gap-2 mt-4">
-          ${skillsList
-            .map(
-              (value) =>
-                `<span class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-cyan-400 border border-slate-700/60">${escapeHtml(
-                  value,
-                )}</span>`,
-            )
-            .join('\n')}
-        </div>`;
+        bodyHtml = `<div class="chips">${values
+          .map((value) => `<span class="chip">${inline(value)}</span>`)
+          .join('')}</div>`;
       } else {
-        const parsedItems = [];
-        let currentItem = null;
-
-        items.forEach((line) => {
-          if (line.startsWith('#### ')) {
-            currentItem = { title: line.replace(/^####\s+/, ''), bullets: [], notes: [] };
-            parsedItems.push(currentItem);
-          } else if (currentItem && line.startsWith('- ')) {
-            currentItem.bullets.push(line.replace(/^-\s+/, ''));
-          } else if (currentItem) {
-            currentItem.notes.push(line);
-          } else {
-            parsedItems.push({ paragraph: line });
-          }
-        });
-
-        const usable = (values) => values.filter((line) => line && !SPACER_RE.test(line));
-
-        bodyHtml = `
-        <div class="space-y-6 mt-4">
-          ${parsedItems
-            .map((item) => {
-              if (item.paragraph !== undefined) {
-                return `<p class="text-slate-300 text-sm leading-relaxed">${inlineHtml(item.paragraph)}</p>`;
-              }
-              const notes = usable(item.notes);
-              return `
-              <div class="p-5 rounded-xl bg-slate-800/50 border border-slate-700/50 hover:border-cyan-500/40 transition">
-                <h4 class="text-base font-semibold text-white">${inlineHtml(item.title)}</h4>
-                ${
-                  item.bullets.length > 0
-                    ? `<ul class="mt-3 space-y-1.5 text-sm text-slate-300 list-disc list-inside">
-                        ${item.bullets.map((b) => `<li>${inlineHtml(b)}</li>`).join('\n')}
-                       </ul>`
-                    : ''
-                }
-                ${
-                  notes.length > 0
-                    ? `<div class="mt-2 space-y-1 text-sm text-slate-400">${notes
-                        .map((line) => `<p>${inlineHtml(line)}</p>`)
-                        .join('\n')}</div>`
-                    : ''
-                }
-              </div>`;
-            })
-            .join('\n')}
-        </div>`;
+        const paragraphs = section.paragraphs.map((line) => `<p>${inline(line)}</p>`).join('');
+        const bullets = section.bullets.length
+          ? `<ul>${section.bullets.map((line) => `<li>${inline(line)}</li>`).join('')}</ul>`
+          : '';
+        const entries = section.entries
+          .map((entry) => {
+            const notes = entry.notes.filter((line) => line && !SPACER_RE.test(line));
+            const entryBullets = entry.bullets.length
+              ? `<ul>${entry.bullets.map((line) => `<li>${inline(line)}</li>`).join('')}</ul>`
+              : '';
+            const entryNotes = notes.map((line) => `<p>${inline(line)}</p>`).join('');
+            return `<article class="card"><h3>${inline(entry.title)}</h3>${entryNotes}${entryBullets}</article>`;
+          })
+          .join('');
+        bodyHtml = `<div class="stack">${paragraphs}${bullets}${entries}</div>`;
       }
 
-      return `
-      <section class="mt-12">
-        <h3 class="text-xl font-bold tracking-tight text-white border-b border-slate-800 pb-3 flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-          ${inlineHtml(sec.title)}
-        </h3>
-        ${bodyHtml}
-      </section>`;
+      return `<section><h2>${inline(section.title)}</h2>${bodyHtml}</section>`;
     })
     .join('\n');
 
   return asciiEntities(`<!DOCTYPE html>
-<html lang="en" class="dark scroll-smooth">
+<html lang="${spanish ? 'es' : 'en'}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
   <title>${escapeHtml(name)} - ${escapeHtml(title)}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Inter', sans-serif; }
-  </style>
+  <style>${STYLES}</style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen selection:bg-cyan-500 selection:text-black">
-  <div class="max-w-4xl mx-auto px-6 py-16">
-    <!-- Header / Hero -->
-    <header class="pb-10 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
+<body>
+  <div class="wrap">
+    <header>
       <div>
-        <h1 class="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">${inlineHtml(name)}</h1>
-        <p class="mt-2 text-xl font-medium text-cyan-400">${inlineHtml(title)}</p>
-        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-400">
-          ${contacts
-            .map(
-              (c) =>
-                `<span class="inline-flex items-center gap-1.5">&bull; <span>${inlineHtml(c)}</span></span>`,
-            )
-            .join('\n')}
+        <h1>${inline(name)}</h1>
+        <p class="headline">${inline(title)}</p>
+        <div class="contacts">
+          ${contacts.map((contact) => `<span>&bull; ${inline(contact)}</span>`).join('')}
         </div>
       </div>
-      <div class="shrink-0">
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800/50">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Available for hire
-        </span>
-      </div>
+      <div><span class="available">&bull; ${availableLabel}</span></div>
     </header>
 
-    <!-- Sections -->
-    <main>
-      ${sectionsHtml}
-    </main>
+    <main>${sectionsHtml}</main>
 
-    <!-- Footer -->
-    <footer class="mt-20 pt-8 border-t border-slate-800/80 text-center text-xs text-slate-500">
-      <p>Created and exported with <a href="https://github.com/AcoranGonzalezMoray/DownCV" class="text-cyan-400 hover:underline">DownCV</a></p>
+    <footer>
+      <p>${footerLabel} <a href="https://github.com/AcoranGonzalezMoray/DownCV">DownCV</a></p>
     </footer>
   </div>
 </body>

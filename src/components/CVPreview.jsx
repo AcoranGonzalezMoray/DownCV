@@ -26,6 +26,8 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  ChevronDown,
+  ChevronUp,
   Code,
   Eraser,
   FileCheck,
@@ -160,6 +162,7 @@ export default function CVPreview({
   aiEnabled = false,
   aiSettings = {},
   onPageCount = null,
+  documentVersion = 0,
 }) {
   const pagesRef = useRef(null);
   const pageRefs = useRef([]);
@@ -448,11 +451,18 @@ export default function CVPreview({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         let index = 0;
-        pageRefs.current.forEach((sheet, position) => {
-          if (sheet && scrollTopForSheet(sheet, container) <= container.scrollTop + 1) {
-            index = position;
-          }
-        });
+        const atBottom =
+          container.scrollHeight - container.clientHeight > 1 &&
+          container.scrollTop + container.clientHeight >= container.scrollHeight - 2;
+        if (atBottom) {
+          index = Math.max(0, pageRefs.current.length - 1);
+        } else {
+          pageRefs.current.forEach((sheet, position) => {
+            if (sheet && scrollTopForSheet(sheet, container) <= container.scrollTop + 1) {
+              index = position;
+            }
+          });
+        }
         setActivePage((current) => (current === index ? current : index));
         if (onScrollRatio) {
           onScrollRatio(
@@ -530,6 +540,36 @@ export default function CVPreview({
       return sectionIndexAt(sections, Number(title.getAttribute('data-cv-start')));
     },
     [sections],
+  );
+
+  const reorderListRef = useRef(null);
+  const moveSectionByStep = useCallback(
+    (index, step) => {
+      const target = index + step;
+      if (target < 0 || target >= sections.length) {
+        return;
+      }
+      reorderTo(index, target);
+      requestAnimationFrame(() => {
+        const sameButton = reorderListRef.current?.querySelector(
+          `[data-reorder-index="${target}"][data-reorder-step="${step}"]`,
+        );
+        if (sameButton && !sameButton.disabled) {
+          sameButton.focus();
+          return;
+        }
+        const enabled = reorderListRef.current?.querySelector(
+          `[data-reorder-index="${target}"] button:not(:disabled)`,
+        );
+        if (enabled) {
+          enabled.focus();
+          return;
+        }
+        const titles = pagesRef.current?.querySelectorAll('h3[data-cv-start]') || [];
+        titles[target]?.focus?.();
+      });
+    },
+    [reorderTo, sections.length],
   );
 
   useLayoutEffect(() => {
@@ -793,12 +833,49 @@ export default function CVPreview({
   const [aiPopover, setAiPopover] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
+  const aiAbortRef = useRef(null);
+  const aiRequestRef = useRef(0);
+  const aiScrollFrameRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(aiScrollFrameRef.current);
+    },
+    [],
+  );
+
+  const closeAiOnScroll = useCallback(() => {
+    if (aiLoading || !aiPopover) {
+      return;
+    }
+    if (aiScrollFrameRef.current) {
+      return;
+    }
+    aiScrollFrameRef.current = requestAnimationFrame(() => {
+      aiScrollFrameRef.current = 0;
+      setAiPopover(null);
+      setAiError(null);
+    });
+  }, [aiLoading, aiPopover]);
 
   const closeAiRewrite = useCallback(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    aiRequestRef.current += 1;
     setAiPopover(null);
     setAiLoading(false);
     setAiError(null);
   }, []);
+
+  useEffect(() => () => aiAbortRef.current?.abort(), []);
+
+  useEffect(() => {
+    setSelection(null);
+    setLinkDraft(null);
+    restoreRef.current = null;
+    nativeSelectionKept.current = null;
+    closeAiRewrite();
+  }, [documentVersion, closeAiRewrite]);
 
   const openAiRewrite = useCallback(() => {
     const current = selection;
@@ -819,6 +896,9 @@ export default function CVPreview({
       viewportHeight: window.innerHeight,
     });
     const { suggestions } = enhanceBulletPoint(current.text, lang);
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    aiRequestRef.current += 1;
     setAiError(null);
     setAiLoading(false);
     setAiPopover({
@@ -826,35 +906,51 @@ export default function CVPreview({
       left,
       original: current.text.trim(),
       options: suggestions,
+      sourceMarkdown: markdownRef.current,
+      range: { start: current.start, end: current.end },
     });
   }, [lang, selection]);
 
   const pickAiOption = useCallback(
     (text) => {
-      if (!selection) {
+      const target = aiPopover;
+      if (!target?.range || aiPopover.sourceMarkdown !== markdownRef.current) {
         closeAiRewrite();
         return;
       }
-      runFormatRef.current(replaceRange(markdownRef.current, selection, text));
+      const result = replaceRange(markdownRef.current, target.range, text);
+      if (!result) {
+        closeAiRewrite();
+        return;
+      }
+      runFormatRef.current(result);
       closeAiRewrite();
     },
-    [closeAiRewrite, selection],
+    [aiPopover, closeAiRewrite],
   );
 
   const generateAiOption = useCallback(async () => {
-    const current = selection;
-    if (!current?.text?.trim()) {
+    const target = aiPopover;
+    if (!target?.range || !target.original?.trim()) {
       return;
     }
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    const requestId = (aiRequestRef.current += 1);
     setAiLoading(true);
     setAiError(null);
     try {
       const output = await callAIEndpoint({
-        prompt: `Rewrite the following resume fragment keeping the exact same meaning, with stronger action verbs and quantified impact. Return ONLY the rewritten fragment, no quotes, no explanation:\n\n"${current.text}"`,
+        prompt: `Rewrite the following resume fragment keeping the exact same meaning, with stronger action verbs and quantified impact. Return ONLY the rewritten fragment, no quotes, no explanation:\n\n"${target.original}"`,
         endpoint: aiSettings.endpoint,
         apiKey: aiSettings.apiKey,
         model: aiSettings.model,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted || requestId !== aiRequestRef.current) {
+        return;
+      }
       const text = String(output || '')
         .trim()
         .replace(/^["“”']+|["“”']+$/g, '');
@@ -865,11 +961,21 @@ export default function CVPreview({
         previous ? { ...previous, options: [...previous.options, text] } : previous,
       );
     } catch (err) {
+      if (
+        controller.signal.aborted ||
+        requestId !== aiRequestRef.current ||
+        err?.name === 'AbortError'
+      ) {
+        return;
+      }
       setAiError(`${t.aiRewriteError} (${err.message})`);
     } finally {
-      setAiLoading(false);
+      if (requestId === aiRequestRef.current) {
+        aiAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
-  }, [aiSettings.endpoint, aiSettings.apiKey, aiSettings.model, selection, t.aiRewriteError]);
+  }, [aiPopover, aiSettings.endpoint, aiSettings.apiKey, aiSettings.model, t.aiRewriteError]);
 
   const runFormatRef = useRef(runFormat);
   runFormatRef.current = runFormat;
@@ -1072,11 +1178,11 @@ export default function CVPreview({
     <div className="app-preview flex h-full flex-col overflow-hidden bg-[var(--ui-bg-primary)] relative">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--ui-border-primary)] bg-[var(--ui-bg-secondary)] p-3 no-print shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <FileCheck className="w-5 h-5 shrink-0 text-[var(--ui-accent)]" />
+          <FileCheck className="w-5 h-5 shrink-0 text-[var(--ui-accent-text)]" />
           <span className="truncate text-sm font-semibold text-[var(--ui-text-secondary)]">
             {t.atsPreviewTitle}
           </span>
-          <span className="shrink-0 rounded border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2 py-0.5 font-mono text-[10px] text-[var(--ui-accent)]">
+          <span className="shrink-0 rounded border border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)] px-2 py-0.5 font-mono text-[10px] text-[var(--ui-accent-text)]">
             {t.vectorPDFBadge}
           </span>
         </div>
@@ -1102,7 +1208,7 @@ export default function CVPreview({
                 disabled={!canUndo}
                 title={t.undo}
                 aria-label={t.undo}
-                className="p-1.5 rounded text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)] transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-[var(--ui-text-tertiary)] disabled:hover:bg-transparent"
+                className="p-1.5 rounded text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-muted)] transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-[var(--ui-text-tertiary)] disabled:hover:bg-transparent"
               >
                 <Undo2 className="w-3.5 h-3.5" />
               </button>
@@ -1111,7 +1217,7 @@ export default function CVPreview({
                 disabled={!canRedo}
                 title={t.redo}
                 aria-label={t.redo}
-                className="p-1.5 rounded text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)] transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-[var(--ui-text-tertiary)] disabled:hover:bg-transparent"
+                className="p-1.5 rounded text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-muted)] transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-[var(--ui-text-tertiary)] disabled:hover:bg-transparent"
               >
                 <Redo2 className="w-3.5 h-3.5" />
               </button>
@@ -1139,8 +1245,8 @@ export default function CVPreview({
                         aria-pressed={isActive}
                         className={`p-1.5 rounded transition disabled:opacity-30 disabled:cursor-not-allowed ${
                           isActive
-                            ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent)] ring-1 ring-[var(--ui-accent-border)]'
-                            : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)]'
+                            ? 'bg-[var(--ui-accent-muted)] text-[var(--ui-accent-text)] ring-1 ring-[var(--ui-accent-border)]'
+                            : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-muted)]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1162,7 +1268,7 @@ export default function CVPreview({
                 aria-pressed={false}
                 className={`p-1.5 rounded transition disabled:opacity-30 disabled:cursor-not-allowed ${
                   selection
-                    ? 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)]'
+                    ? 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-muted)]'
                     : 'text-[var(--ui-text-tertiary)]'
                 }`}
               >
@@ -1188,6 +1294,7 @@ export default function CVPreview({
                 <button
                   onClick={() => applyFormat('link')}
                   title={t.fmtLinkApply}
+                  aria-label={t.fmtLinkApply}
                   className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--ui-accent)] text-[var(--ui-text-inverse)] transition"
                 >
                   {t.save}
@@ -1195,6 +1302,7 @@ export default function CVPreview({
                 <button
                   onClick={() => setLinkDraft(null)}
                   title={t.cancel}
+                  aria-label={t.cancel}
                   className="p-1 text-[var(--ui-text-muted)] hover:text-[var(--ui-text-primary)] transition"
                 >
                   <X className="w-3 h-3" />
@@ -1224,7 +1332,7 @@ export default function CVPreview({
                 aria-label={t.aiRewrite}
                 className={`flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold border whitespace-nowrap transition disabled:opacity-40 disabled:cursor-not-allowed ${
                   selection
-                    ? 'border-[var(--ui-accent)]/40 text-[var(--ui-accent)] hover:bg-[var(--ui-accent)]/10'
+                    ? 'border-[var(--ui-accent)]/40 text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent)]/10'
                     : 'text-[var(--ui-text-tertiary)] border-[var(--ui-border-primary)]'
                 }`}
               >
@@ -1235,6 +1343,7 @@ export default function CVPreview({
             <button
               onClick={() => setReorderMode((value) => !value)}
               aria-pressed={reorderMode}
+              aria-label={reorderMode ? t.reorderDone : t.reorderStart}
               title={reorderMode ? t.reorderDone : t.reorderStart}
               className={`flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold border whitespace-nowrap transition ${
                 reorderMode
@@ -1273,9 +1382,54 @@ export default function CVPreview({
       </div>
 
       {reorderMode && (
-        <p className="px-4 py-1.5 text-[11px] bg-[var(--ui-accent-muted)] text-[var(--ui-accent)] border-b border-[var(--ui-accent-border)] flex items-center gap-1.5">
-          <GripVertical className="w-3 h-3 shrink-0" /> {t.reorderHint}
-        </p>
+        <div className="no-print border-b border-[var(--ui-accent-border)] bg-[var(--ui-accent-muted)]">
+          <p className="px-4 py-1.5 text-[11px] text-[var(--ui-accent-text)] flex items-center gap-1.5">
+            <GripVertical className="w-3 h-3 shrink-0" /> {t.reorderHint}
+          </p>
+          {sections.length > 1 && (
+            <div
+              ref={reorderListRef}
+              role="group"
+              aria-label={t.reorderStart}
+              className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto px-3 pb-1.5"
+            >
+              {sections.map((section, index) => (
+                <div
+                  key={`${section.start}-${section.title}`}
+                  className="flex items-center gap-0.5 rounded-md border border-[var(--ui-border-primary)] bg-[var(--ui-bg-card)] py-0.5 pl-2 pr-0.5"
+                >
+                  <span className="max-w-[10rem] truncate text-[10px] font-medium text-[var(--ui-text-secondary)]">
+                    {section.title}
+                  </span>
+                  <button
+                    type="button"
+                    data-reorder-index={index}
+                    data-reorder-step="-1"
+                    onClick={() => moveSectionByStep(index, -1)}
+                    disabled={index === 0}
+                    aria-label={`${t.reorderMoveUp}: ${section.title}`}
+                    title={t.reorderMoveUp}
+                    className="rounded p-1 text-[var(--ui-text-tertiary)] transition hover:bg-[var(--ui-bg-tertiary)] hover:text-[var(--ui-text-primary)] disabled:pointer-events-none disabled:opacity-30"
+                  >
+                    <ChevronUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    data-reorder-index={index}
+                    data-reorder-step="1"
+                    onClick={() => moveSectionByStep(index, 1)}
+                    disabled={index === sections.length - 1}
+                    aria-label={`${t.reorderMoveDown}: ${section.title}`}
+                    title={t.reorderMoveDown}
+                    className="rounded p-1 text-[var(--ui-text-tertiary)] transition hover:bg-[var(--ui-bg-tertiary)] hover:text-[var(--ui-text-primary)] disabled:pointer-events-none disabled:opacity-30"
+                  >
+                    <ChevronDown className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="app-preview-body flex min-h-0 flex-1">
@@ -1295,12 +1449,7 @@ export default function CVPreview({
           onMouseUp={handlePaperMouseUp}
           onDoubleClick={handlePaperDoubleClick}
           onContextMenu={handlePaperContextMenu}
-          onScroll={() => {
-            if (!aiLoading) {
-              setAiPopover(null);
-              setAiError(null);
-            }
-          }}
+          onScroll={closeAiOnScroll}
           className={`cv-paper-container cv-page-container flex-1 overflow-auto p-4 sm:p-8 flex items-start${
             panning ? ' select-none cursor-grabbing' : ''
           }`}
@@ -1413,8 +1562,8 @@ export default function CVPreview({
             aria-pressed={pressed}
             className={`w-7 h-7 flex items-center justify-center rounded-md transition ${
               pressed
-                ? 'text-[var(--ui-accent)] bg-[var(--ui-accent-muted)]'
-                : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-accent-muted)]'
+                ? 'text-[var(--ui-accent-text)] bg-[var(--ui-accent-muted)]'
+                : 'text-[var(--ui-text-tertiary)] hover:text-[var(--ui-accent-text)] hover:bg-[var(--ui-accent-muted)]'
             }`}
           >
             <Icon className="w-4 h-4" />
